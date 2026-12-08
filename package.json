@@ -1,0 +1,7 @@
+{
+  "name": "neolend",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24"},
+  "scripts": {"start": "node start.mjs"}
+}

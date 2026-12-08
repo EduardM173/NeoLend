@@ -1,0 +1,187 @@
+const root = document.querySelector('#root');
+const brand = '<div class="brand"><svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0F766E"/><path d="M11 29V13l13 14V12m-5 5 6-5 5 4" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>NeoLend</strong><small>Financial Corp.</small></div></div>';
+const labels = { EN_EVALUACION:'En evaluación', APROBADO:'Aprobado', RECHAZADO:'Rechazado', REVISION_MANUAL:'Revisión manual', PENDIENTE_DATOS:'Pendiente de datos' };
+const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',currencyDisplay:'code'});
+const date = new Intl.DateTimeFormat('es-BO',{dateStyle:'medium',timeStyle:'short',timeZone:'America/La_Paz'});
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pill = state => '<span class="pill '+esc(state)+'">'+esc(labels[state] || state)+'</span>';
+const tag = id => esc(id.slice(0,8).toUpperCase());
+let user;
+let screen = 0;
+async function api(path,data,key) {
+  const headers = data ? {'Content-Type':'application/json'} : {};
+  if (key) headers['Idempotency-Key'] = key;
+  const response = await fetch('/api'+path,data ? {method:'POST',headers,body:JSON.stringify(data)} : {});
+  const result = await response.json();
+  if (!response.ok) throw Object.assign(new Error(result.error),{status:response.status});
+  return result;
+}
+function message(form,text) { form.querySelector('[role=status]').textContent = text; }
+function home() { return user.role === 'analista' ? '/analista/solicitudes' : '/app/solicitar'; }
+function go(path,replace=false) {
+  if (location.pathname !== path) history[replace ? 'replaceState' : 'pushState'](null,'',path);
+  render();
+}
+function links(path) {
+  const list = user.role === 'analista' ? [['/analista/solicitudes','Solicitudes']] :
+    [['/app/solicitar','Solicitar'],['/app/creditos','Créditos']];
+  return list.map(([href,label]) => '<a href="'+href+'" data-route'+(path.startsWith(href) ? ' aria-current="page"' : '')+'>'+label+'</a>').join('');
+}
+function shell(path,content) {
+  const nav = links(path);
+  const analyst = user.role === 'analista';
+  root.innerHTML = '<div class="layout"><aside class="sidebar">'+brand+'<nav aria-label="Menú principal">'+nav+
+    '</nav><div class="profile"><strong>'+ (analyst ? 'Analista de riesgo' : 'Solicitante')+'</strong><small>'+
+    esc(user.email)+'</small><button class="neutral" id="logout">Cerrar sesión</button></div></aside>'+
+    '<div class="workspace"><header class="top">'+brand+'<span>'+(analyst ? 'Análisis de crédito':'Crédito digital')+
+    '</span><button class="neutral mobile-logout" id="mobile-logout">Salir</button></header><main tabindex="-1">'+content+
+    '</main><nav class="bottom" aria-label="Menú móvil">'+nav+'</nav></div></div>';
+  for (const button of [document.querySelector('#logout'),document.querySelector('#mobile-logout')]) {
+    button.onclick = async () => { try { await api('/logout',{}); user = null; go('/login'); } catch (error) { button.textContent = error.message; } };
+  }
+}
+function login(register=false) {
+  root.innerHTML = '<main class="access"><section class="login-banner">'+brand+
+    '<h1>Crédito digital</h1><p>Solicita un crédito y consulta su evaluación en línea.</p></section>'+
+    '<section class="login-card card"><div class="login-brand">'+brand+'</div><h2>'+
+    (register ? 'Crear cuenta' : 'Iniciar sesión')+'</h2><form id="access-form">'+
+    '<label for="email">Correo electrónico</label><input required id="email" name="email" type="email" autocomplete="email" maxlength="254">'+
+    '<label for="password">Contraseña</label><input required id="password" name="password" type="password" maxlength="128" autocomplete="'+
+    (register ? 'new-password" minlength="10' : 'current-password')+'"><p role="status" class="message"></p><button type="submit">'+
+    (register ? 'Crear cuenta' : 'Iniciar sesión')+'</button></form><button class="link switch">'+
+    (register ? 'Volver a iniciar sesión' : 'Crear cuenta de solicitante')+'</button></section></main>';
+  document.querySelector('.switch').onclick = () => login(!register);
+  const form = document.querySelector('#access-form');
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    message(form,'');
+    try {
+      user = await api(register ? '/register' : '/login',Object.fromEntries(new FormData(form)));
+      go(home(),true);
+    } catch (error) { message(form,error.message); }
+    finally { button.disabled = false; }
+  };
+}
+function request(path) {
+  shell(path,'<h1>Solicita tu crédito</h1><div class="request-grid"><section class="card"><form id="request-form">'+
+    '<label for="amount">Monto solicitado (USD)</label><input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required>'+
+    '<label for="document">Documento de identidad</label><div class="upload"><input required type="file" id="document" accept=".txt,text/plain" aria-describedby="document-help">'+
+    '<small id="document-help">Usa un archivo ficticio de NeoLend.</small></div><p class="message" role="status"></p>'+
+    '<button type="submit">Solicitar crédito</button></form></section><section class="card demo"><h2>Documentos demo</h2>'+
+    '<ul><li><a href="/demo/ALBA-450.txt">Alba Vargas</a></li><li><a href="/demo/DIEGO-750.txt">Diego Rojas</a></li>'+
+    '<li><a href="/demo/LUCIA-BAJO.txt">Lucía Flores</a></li><li><a href="/demo/MATEO-SIN-BURO.txt">Mateo Salas</a></li></ul></section></div>');
+  const form = document.querySelector('#request-form');
+  let key = crypto.randomUUID();
+  form.oninput = () => { key = crypto.randomUUID(); };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const button = event.submitter;
+    const file = document.querySelector('#document').files[0];
+    if (!file || file.size > 4096) { message(form,'Selecciona un documento demo de hasta 4 KB.'); return; }
+    button.disabled = true;
+    message(form,'Consultando la evidencia de la solicitud…');
+    try {
+      const result = await api('/applications',{amount:form.amount.value,document:await file.text()},key);
+      history.pushState(null,'','/app/creditos?id='+encodeURIComponent(result.id));
+      render();
+    } catch (error) { message(form,error.message); }
+    finally { button.disabled = false; }
+  };
+}
+function record(item) {
+  return '<dl class="facts"><div><dt>Monto solicitado</dt><dd>'+money.format(item.cents/100)+'</dd></div>'+
+    '<div><dt>Puntaje</dt><dd>'+esc(item.evaluation?.score ?? item.score ?? '—')+'</dd></div>'+
+    (item.evaluation ? '<div><dt>Riesgo</dt><dd>'+esc(item.evaluation.risk ?? '—')+'</dd></div>' : '')+'</dl>';
+}
+function credits(path,items) {
+  const id = new URLSearchParams(location.search).get('id') || items[0]?.id;
+  const item = items.find(row => row.id === id);
+  const list = items.map(row => '<a class="credit-row" href="/app/creditos?id='+esc(row.id)+'" data-route>'+
+    '<span><strong>'+money.format(row.cents/100)+'</strong><small>'+date.format(new Date(row.created))+'</small></span>'+pill(row.state)+'</a>').join('');
+  shell(path,'<h1>Mis créditos</h1>'+(items.length ? '<div class="request-grid"><section class="card credit-list"><h2>Solicitudes</h2>'+list+'</section>'+
+    (item ? '<section class="card"><div class="heading"><h2>Solicitud '+tag(item.id)+'</h2>'+pill(item.state)+'</div>'+record(item)+
+      '<p>'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
+      (item.state === 'APROBADO' ? '<p class="muted">Condiciones académicas previstas · 6 cuotas mensuales · 18% tasa nominal anual.</p>' : '')+'</section>' : '')+'</div>' :
+    '<section class="card"><p>Aún no tienes solicitudes.</p><a class="button" href="/app/solicitar" data-route>Solicitar crédito</a></section>'));
+}
+function analyst(path,items) {
+  const rows = items.map(row => '<tr><td>'+tag(row.id)+'</td><td>'+esc(row.identity)+'</td><td>'+money.format(row.cents/100)+
+    '</td><td>'+date.format(new Date(row.created))+'</td><td>'+esc(row.evaluation?.score ?? '—')+'</td><td>'+pill(row.state)+
+    '</td><td><a href="/analista/solicitudes/'+esc(row.id)+'" data-route>Ver evaluación</a></td></tr>').join('');
+  shell(path,'<h1>Solicitudes</h1><section class="card table-card">'+(rows ?
+    '<div class="table-scroll" tabindex="0" aria-label="Solicitudes de crédito"><table><thead><tr><th>ID</th><th>Solicitante</th>'+
+    '<th>Monto USD</th><th>Fecha</th><th>Puntaje</th><th>Estado</th><th>Evaluación</th></tr></thead><tbody>'+rows+'</tbody></table></div>' :
+    '<p>Aún no hay solicitudes de crédito.</p>')+'</section>');
+}
+function detail(path,item) {
+  const evaluation = item.evaluation;
+  const metrics = evaluation?.sources.map(source => {
+    const c = source.contribution;
+    const magnitude = Math.min(48,Math.abs(c ?? 0)*52);
+    return '<div class="shap-row"><span>'+esc(source.name)+'</span><div class="axis"><i class="'+(c < 0 ? 'negative' : '')+
+      '" style="width:'+magnitude+'%;left:'+(c < 0 ? 50-magnitude : 50)+'%"></i></div><strong>'+
+      (c == null ? '—' : (c >= 0 ? '+' : '')+c.toFixed(3))+'</strong></div>';
+  }).join('') || '';
+  const sources = evaluation?.sources.map(source => '<li><strong>'+esc(source.name)+'</strong><span>'+esc(source.metric)+' · '+
+    (source.value == null ? 'Sin datos' : source.value+'%')+'</span><small>'+esc(source.provider)+' · '+
+    date.format(new Date(source.observedAt))+'</small></li>').join('') || '';
+  shell(path,'<a class="back" href="/analista/solicitudes" data-route>← Solicitudes</a><div class="heading"><h1>Solicitud '+
+    tag(item.id)+'</h1>'+pill(item.state)+'</div><section class="card evaluation-head"><h2>'+esc(item.identity)+'</h2>'+record(item)+'</section>'+
+    '<div class="evaluation-grid"><div><section class="card"><h2>Contribuciones SHAP</h2>'+
+    (evaluation ? '<p class="muted">Log-odds · base '+evaluation.base.toFixed(3)+' · modelo '+esc(evaluation.version)+'</p>'+metrics :
+      '<p>Scoring no disponible.</p>')+'</section><section class="card"><h2>Fuentes de evaluación</h2>'+
+    (sources ? '<ul class="sources">'+sources+'</ul>' : '<p>Sin evidencia de fuentes.</p>')+'</section></div>'+
+    '<div><section class="card"><h2>Documento de identidad</h2><p>Identidad demo · Bolivia</p><small>Huella SHA-256</small>'+
+    '<code>'+esc(item.documentHash)+'</code></section><section class="card"><h2>Decisión</h2><p>'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
+    (item.state === 'REVISION_MANUAL' && evaluation?.score != null ?
+      '<form id="decision"><label for="reason">Motivo de la decisión</label><textarea id="reason" required minlength="3" maxlength="500" rows="3"></textarea>'+
+      '<p class="message" role="status"></p><div class="actions"><button class="secondary" value="RECHAZADO">Rechazar</button>'+
+      '<button value="APROBADO">Aprobar</button></div></form>' : '')+'</section></div></div>');
+  const form = document.querySelector('#decision');
+  if (form) form.onsubmit = async event => {
+    event.preventDefault();
+    const decision = event.submitter.value;
+    if (!confirm(decision === 'APROBADO' ? '¿Confirmas la aprobación?' : '¿Confirmas el rechazo?')) return;
+    const buttons = [...form.querySelectorAll('button')];
+    buttons.forEach(button => button.disabled = true);
+    try { await api('/applications/'+item.id+'/decision',{decision,reason:form.querySelector('#reason').value}); render(); }
+    catch (error) { message(form,error.message); }
+    finally { buttons.forEach(button => button.disabled = false); }
+  };
+}
+async function render() {
+  const current = ++screen;
+  const path = location.pathname;
+  if (!user) { if (path !== '/login') history.replaceState(null,'','/login'); login(); return; }
+  if (!(user.role === 'analista' ? path.startsWith('/analista/solicitudes') : /^\/app\/(solicitar|creditos)$/.test(path))) {
+    go(home(),true);
+    return;
+  }
+  if (path === '/app/solicitar') { request(path); return; }
+  shell(path,'<p role="status">Cargando solicitudes…</p>');
+  try {
+    const id = path.split('/')[3];
+    const result = await api('/applications'+(id ? '/'+id : ''));
+    if (screen !== current) return;
+    if (path === '/app/creditos') credits(path,result);
+    else if (id) detail(path,result);
+    else analyst(path,result);
+  } catch (error) {
+    if (screen !== current) return;
+    if (error.status === 401) { user=null; go('/login',true); return; }
+    shell(path,'<section class="card"><p role="alert">'+esc(error.message)+'</p><a href="'+home()+'" data-route>Volver</a></section>');
+  }
+}
+document.addEventListener('click',event => {
+  const link = event.target.closest('a[data-route]');
+  if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  event.preventDefault();
+  const target = link.pathname+link.search;
+  if (target !== location.pathname+location.search) history.pushState(null,'',target);
+  render();
+});
+window.addEventListener('popstate',render);
+try { user = await api('/session'); } catch {}
+render();
