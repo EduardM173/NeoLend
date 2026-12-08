@@ -1,7 +1,12 @@
+import { createViews } from './views.js';
+
 const root = document.querySelector('#root');
 const brand = '<div class="brand"><svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0F766E"/><path d="M11 29V13l13 14V12m-5 5 6-5 5 4" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>NeoLend</strong><small>Financial Corp.</small></div></div>';
-const labels = { EN_EVALUACION:'En evaluación', APROBADO:'Aprobado', RECHAZADO:'Rechazado', REVISION_MANUAL:'Revisión manual', PENDIENTE_DATOS:'Pendiente de datos' };
-const sourceStatuses = { DISPONIBLE:'Disponible', SIN_DATOS:'Sin datos', ERROR_PROVEEDOR:'Fuente no disponible', VENCIDA:'Dato vencido' };
+const labels = { EN_EVALUACION:'En evaluación', APROBADO:'Aprobado', RECHAZADO:'Rechazado', REVISION_MANUAL:'Revisión manual',
+  PENDIENTE_DATOS:'Pendiente de datos', BLOQUEADO_FRAUDE:'Bloqueado', DESEMBOLSADO:'Desembolsado', ACTIVO:'Activo',
+  MOROSO:'Moroso', PAGADO:'Pagado' };
+const sourceStatuses = { DISPONIBLE:'Disponible', SIN_DATOS:'Sin datos', ERROR_PROVEEDOR:'Fuente no disponible', VENCIDA:'Dato vencido',
+  CIRCUITO_ABIERTO:'Circuito abierto', LIMITE_PROVEEDOR:'Proveedor ocupado' };
 const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',currencyDisplay:'code'});
 const date = new Intl.DateTimeFormat('es-BO',{dateStyle:'medium',timeStyle:'short',timeZone:'America/La_Paz'});
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,6 +14,13 @@ const pill = state => '<span class="pill '+esc(state)+'">'+esc(labels[state] || 
 const tag = id => esc(id.slice(0,8).toUpperCase());
 let user;
 let screen = 0;
+const navigation = {
+  solicitante: { profile:'Solicitante', top:'Crédito digital', area:'app', links:[['/app/solicitar','Solicitar'],['/app/creditos','Créditos'],['/app/aprender','Aprender']] },
+  analista: { profile:'Analista de riesgo', top:'Análisis de crédito', area:'analista', links:[['/analista/solicitudes','Solicitudes']] },
+  gestor: { profile:'Gestor de cobranza', top:'Cobranza', area:'cobranza', links:[['/cobranza/cartera','Cartera']] },
+  inversionista: { profile:'Inversionista', top:'Inversiones', area:'inversionistas', links:[['/inversionistas/cartera','Mi fondo']] },
+  regulador: { profile:'Regulador', top:'Cumplimiento', area:'regulador', links:[['/regulador/auditoria','Auditoría']] }
+};
 async function api(path,data,key) {
   const headers = data ? {'Content-Type':'application/json'} : {};
   if (key) headers['Idempotency-Key'] = key;
@@ -18,23 +30,23 @@ async function api(path,data,key) {
   return result;
 }
 function message(form,text) { form.querySelector('[role=status]').textContent = text; }
-function home() { return user.role === 'analista' ? '/analista/solicitudes' : '/app/solicitar'; }
+function home() { return navigation[user.role].links[0][0]; }
 function go(path,replace=false) {
-  if (location.pathname !== path) history[replace ? 'replaceState' : 'pushState'](null,'',path);
+  if (location.pathname+location.search !== path) history[replace ? 'replaceState' : 'pushState'](null,'',path);
   render();
 }
 function links(path) {
-  const list = user.role === 'analista' ? [['/analista/solicitudes','Solicitudes']] :
-    [['/app/solicitar','Solicitar'],['/app/creditos','Créditos']];
-  return list.map(([href,label]) => '<a href="'+href+'" data-route'+(path.startsWith(href) ? ' aria-current="page"' : '')+'>'+label+'</a>').join('');
+  return navigation[user.role].links.map(([href,label]) => '<a href="'+href+'" data-route'+
+    (path.startsWith(href) || href==='/app/creditos'&&path.startsWith('/app/desembolso/') ||
+    href==='/cobranza/cartera'&&path.startsWith('/cobranza/prestamos/') ? ' aria-current="page"' : '')+'>'+label+'</a>').join('');
 }
 function shell(path,content) {
   const nav = links(path);
-  const analyst = user.role === 'analista';
+  const role = navigation[user.role];
   root.innerHTML = '<div class="layout"><aside class="sidebar">'+brand+'<nav aria-label="Menú principal">'+nav+
-    '</nav><div class="profile"><strong>'+ (analyst ? 'Analista de riesgo' : 'Solicitante')+'</strong><small>'+
+    '</nav><div class="profile"><strong>'+role.profile+'</strong><small>'+
     esc(user.email)+'</small><button class="neutral" id="logout">Cerrar sesión</button></div></aside>'+
-    '<div class="workspace"><header class="top">'+brand+'<span>'+(analyst ? 'Análisis de crédito':'Crédito digital')+
+    '<div class="workspace"><header class="top">'+brand+'<span>'+role.top+
     '</span><button class="neutral mobile-logout" id="mobile-logout">Salir</button></header><main tabindex="-1">'+content+
     '</main><nav class="bottom" aria-label="Menú móvil">'+nav+'</nav></div></div>';
   for (const button of [document.querySelector('#logout'),document.querySelector('#mobile-logout')]) {
@@ -74,7 +86,8 @@ function request(path) {
     '<small id="document-help">Usa un archivo ficticio de NeoLend.</small></div><p class="message" role="status"></p>'+
     '<button type="submit">Solicitar crédito</button></form></section><section class="card demo"><h2>Documentos demo</h2>'+
     '<ul><li><a href="/demo/ALBA-450.txt">Alba Vargas</a></li><li><a href="/demo/DIEGO-750.txt">Diego Rojas</a></li>'+
-    '<li><a href="/demo/LUCIA-BAJO.txt">Lucía Flores</a></li><li><a href="/demo/MATEO-SIN-BURO.txt">Mateo Salas</a></li></ul></section></div>');
+    '<li><a href="/demo/LUCIA-BAJO.txt">Lucía Flores</a></li><li><a href="/demo/MATEO-SIN-BURO.txt">Mateo Salas</a></li>'+
+    '<li><a href="/demo/INES-FRAUDE.txt">Inés Vega</a></li></ul></section></div>');
   const form = document.querySelector('#request-form');
   const documentInput = form.querySelector('#document');
   const fileName = form.querySelector('#file-name');
@@ -125,12 +138,15 @@ function credits(path,items) {
   const retry = item && ['PENDIENTE_DATOS','EN_EVALUACION'].includes(item.state);
   const resultCard = item ? '<section class="card" id="application-result" tabindex="-1"><div class="heading"><h2>Solicitud '+tag(item.id)+'</h2>'+pill(item.state)+'</div>'+record(item)+
       '<p>'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
-      (item.state === 'APROBADO' ? '<p class="muted">Condiciones académicas previstas · 6 cuotas mensuales · 18% tasa nominal anual.</p>' : '')+
+      (item.state === 'APROBADO' ? '<p class="muted">Condiciones académicas previstas · '+(item.term??6)+' cuotas mensuales · '+
+        ((item.rate??1800)/100).toFixed(2)+' % tasa nominal anual.</p><a class="button" href="/app/desembolso/'+esc(item.id)+'" data-route>Elegir desembolso</a>' : '')+
+      (item.loanId ? '<div id="loan-summary"></div>' : '')+
       (retry ? '<form id="retry"><p class="message" role="status"></p><button>Reintentar evaluación</button></form>' : '')+'</section>' :
       '<section class="card" id="application-result"><p>Selecciona una solicitud de la lista para ver su resultado.</p></section>';
   shell(path,'<h1>Mis créditos</h1>'+(items.length ? '<div class="request-grid credits-grid">'+resultCard+
     '<section class="card credit-list"><h2>Solicitudes</h2>'+list+'</section></div>' :
     '<section class="card"><p>Aún no tienes solicitudes.</p><a class="button" href="/app/solicitar" data-route>Solicitar crédito</a></section>'));
+  views.showLoan(item);
   if (item && location.search && matchMedia('(max-width: 720px)').matches) {
     const result = document.querySelector('#application-result');
     result.focus({ preventScroll: true });
@@ -181,11 +197,14 @@ function detail(path,item) {
   shell(path,'<a class="back" href="/analista/solicitudes" data-route>← Solicitudes</a><div class="heading"><h1>Solicitud '+
     tag(item.id)+'</h1>'+pill(item.state)+'</div><section class="card evaluation-head"><h2>'+esc(item.identity)+'</h2>'+record(item)+'</section>'+
     '<div class="evaluation-grid"><div><section class="card"><h2>Contribuciones SHAP</h2>'+
-    (evaluation ? '<p class="muted">Log-odds · base '+evaluation.base.toFixed(3)+' · modelo '+esc(evaluation.version)+'</p>'+metrics :
+    (metrics ? '<p class="muted">Log-odds · base '+evaluation.base.toFixed(3)+' · modelo '+esc(evaluation.version)+'</p>'+metrics+
+      (evaluation.benefit?.points?'<p>Bonificación educativa aplicada: +'+evaluation.benefit.points+' puntos.</p>':'') :
       '<p>Scoring no disponible.</p>')+'</section><section class="card"><h2>Fuentes de evaluación</h2>'+
     (sources ? '<ul class="sources">'+sources+'</ul>' : '<p>Sin evidencia de fuentes.</p>')+'</section></div>'+
     '<div><section class="card"><h2>Documento de identidad</h2><p>Identidad demo · Bolivia</p><small>Huella SHA-256</small>'+
-    '<code>'+esc(item.documentHash)+'</code></section><section class="card"><h2>Decisión</h2><p>'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
+    '<code>'+esc(item.documentHash)+'</code>'+
+    (evaluation?.fraud ? '<h3>Detección de fraude</h3><p>'+ (evaluation.fraud.matched?'Coincidencia con patrón académico.':'Sin coincidencia con patrones académicos.')+'</p>' : '')+
+    '</section><section class="card"><h2>Decisión</h2><p>'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
     (item.state === 'REVISION_MANUAL' && evaluation?.score != null ?
       '<form id="decision"><label for="reason">Motivo de la decisión</label><textarea id="reason" required minlength="3" maxlength="500" rows="3"></textarea>'+
       '<p class="message" role="status"></p><div class="actions"><button class="secondary" value="RECHAZADO">Rechazar</button>'+
@@ -202,17 +221,23 @@ function detail(path,item) {
     finally { buttons.forEach(button => button.disabled = false); }
   };
 }
+const views = createViews({ api, shell, esc, money, date, pill, tag });
+
 async function render() {
   const current = ++screen;
   const path = location.pathname;
   if (!user) { if (path !== '/login') history.replaceState(null,'','/login'); login(); return; }
-  if (!(user.role === 'analista' ? path.startsWith('/analista/solicitudes') : /^\/app\/(solicitar|creditos)$/.test(path))) {
+  if (!path.startsWith('/'+navigation[user.role].area+'/')) {
     go(home(),true);
     return;
   }
   if (path === '/app/solicitar') { request(path); return; }
   shell(path,'<p role="status">Cargando solicitudes…</p>');
   try {
+    if (path!=='/app/creditos'&&!path.startsWith('/analista/solicitudes')) {
+      await views.load(path,()=>screen===current);
+      return;
+    }
     const id = path.split('/')[3];
     const result = await api('/applications'+(id ? '/'+id : ''));
     if (screen !== current) return;

@@ -1,6 +1,14 @@
 import pg from 'pg';
+import { readFileSync } from 'node:fs';
+import { dataPath } from './secrets.mjs';
 
-if (!process.env.DATABASE_URL) throw new Error('Falta DATABASE_URL. Usa node start.mjs para preparar la base local.');
+if (!process.env.DATABASE_URL && process.env.PG_SERVICE) {
+  const name = 'neolend_' + process.env.PG_SERVICE;
+  const password = readFileSync(dataPath('db-password.key'), 'utf8');
+  process.env.DATABASE_URL = 'postgresql://' + name + '_app:' + password + '@' + process.env.POSTGRES_HOST + ':5432/' + name;
+  process.env.INTERNAL_TOKEN = readFileSync('/access/token.key', 'utf8');
+}
+if (!process.env.DATABASE_URL) throw new Error('Falta DATABASE_URL. Inicia el proyecto desde su lanzador.');
 export const db = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
   max: 4,

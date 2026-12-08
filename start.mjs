@@ -36,11 +36,10 @@ function shutdown(code) {
 }
 
 function launch(name, listenPort) {
-  const entry = name === 'portfolio' || name === 'education' ? 'foundation.mjs' : name + '.mjs';
+  const entry = name + '.mjs';
   const env = { ...process.env, DATABASE_URL: database.urls[name], PORT: String(port),
     BASE_PORT: String(base), DEMO_PROVIDER_PORT: String(base + 3) };
-  if (name === 'credit' || name === 'scoring') env.INTERNAL_TOKEN = internalToken;
-  else delete env.INTERNAL_TOKEN;
+  env.INTERNAL_TOKEN = internalToken;
   const worker = spawn(process.execPath, [entry, name, String(listenPort)], { env, stdio: 'inherit', windowsHide: true });
   workers.add(worker);
   worker.on('error', error => {

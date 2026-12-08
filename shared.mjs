@@ -38,7 +38,7 @@ export async function body(req) {
   fail(400, 'Solicitud inválida.');
 }
 
-export function listen(route, listenPort = port, label = service) {
+export function listen(route, listenPort = port, label = service, bind = process.env.BIND_HOST || '127.0.0.1') {
   const server = createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
@@ -60,6 +60,6 @@ export function listen(route, listenPort = port, label = service) {
     }
   });
   server.requestTimeout = 30000;
-  server.listen(Number(listenPort), '127.0.0.1', () => console.log(label + ' http://127.0.0.1:' + listenPort));
+  server.listen(Number(listenPort), bind, () => console.log(label + ' http://' + bind + ':' + listenPort));
   return server;
 }

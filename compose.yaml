@@ -1,0 +1,167 @@
+name: neolend
+
+x-runtime: &runtime
+  image: neolend-service:local
+  pull_policy: never
+  networks: [core]
+  depends_on:
+    databases:
+      condition: service_completed_successfully
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+    interval: 10s
+    timeout: 4s
+    retries: 10
+    start_period: 6s
+
+x-service-environment: &service-environment
+  BIND_HOST: 0.0.0.0
+  PORT: 8080
+  POSTGRES_HOST: postgres
+  NEOLEND_DATA_DIR: /state
+  CREDIT_URL: http://credit:8080
+  SCORING_URL: http://scoring:8080
+  PORTFOLIO_URL: http://portfolio:8080
+  EDUCATION_URL: http://education:8080
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: neolend_admin
+      POSTGRES_PASSWORD: ${NEOLEND_POSTGRES_PASSWORD:-neolend_compose_local}
+      POSTGRES_DB: postgres
+    command: ["postgres", "-c", "max_connections=32", "-c", "shared_buffers=24MB"]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks: [core]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neolend_admin -d postgres"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  databases:
+    image: neolend-service:local
+    pull_policy: build
+    build:
+      context: .
+      target: service
+    command: ["node", "storage/compose-init.mjs"]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PASSWORD: ${NEOLEND_POSTGRES_PASSWORD:-neolend_compose_local}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - database-access:/access
+      - credit-state:/states/credit
+      - scoring-state:/states/scoring
+      - portfolio-state:/states/portfolio
+      - education-state:/states/education
+      - ./.data/compose-import:/import:ro
+    networks: [core]
+
+  credit:
+    <<: *runtime
+    command: ["node", "credit.mjs", "credit", "8080"]
+    environment:
+      <<: *service-environment
+      PUBLIC_PORT: ${NEOLEND_PUBLIC_PORT:-8080}
+      PG_SERVICE: credit
+    volumes:
+      - credit-state:/state
+      - database-access:/access:ro
+
+  scoring:
+    <<: *runtime
+    command: ["node", "scoring.mjs", "scoring", "8080"]
+    environment:
+      <<: *service-environment
+      PG_SERVICE: scoring
+      DEMO_PROVIDER_PORT: 8084
+      DEMO_BUREAU_DELAY_MS: ${DEMO_BUREAU_DELAY_MS:-120}
+      BUREAU_CACHE_TTL_MS: ${BUREAU_CACHE_TTL_MS:-900000}
+      FRAUD_DISTANCE_THRESHOLD: ${FRAUD_DISTANCE_THRESHOLD:-0.08}
+    volumes:
+      - scoring-state:/state
+      - database-access:/access:ro
+
+  portfolio:
+    <<: *runtime
+    command: ["node", "portfolio.mjs", "portfolio", "8080"]
+    environment:
+      <<: *service-environment
+      PG_SERVICE: portfolio
+    volumes:
+      - portfolio-state:/state
+      - database-access:/access:ro
+
+  education:
+    <<: *runtime
+    command: ["node", "education.mjs", "education", "8080"]
+    environment:
+      <<: *service-environment
+      PG_SERVICE: education
+    volumes:
+      - education-state:/state
+      - database-access:/access:ro
+
+  frontend:
+    image: neolend-edge:local
+    pull_policy: build
+    build:
+      context: .
+      target: edge
+    command: ["node", "frontend.mjs"]
+    networks: [edge]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+
+  gateway:
+    image: neolend-edge:local
+    pull_policy: never
+    command: ["node", "gateway.mjs"]
+    environment:
+      FRONTEND_URL: http://frontend:8080
+      CREDIT_URL: http://credit:8080
+    ports:
+      - "127.0.0.1:${NEOLEND_PUBLIC_PORT:-8080}:8080"
+    networks: [edge, core]
+    depends_on:
+      frontend:
+        condition: service_healthy
+      credit:
+        condition: service_healthy
+      scoring:
+        condition: service_healthy
+      portfolio:
+        condition: service_healthy
+      education:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+
+networks:
+  edge:
+  core:
+    internal: true
+
+volumes:
+  postgres-data:
+  database-access:
+  credit-state:
+  scoring-state:
+  portfolio-state:
+  education-state:

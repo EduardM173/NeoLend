@@ -1,10 +1,12 @@
 import { createHash, createHmac, createPublicKey, generateKeyPairSync, randomUUID, scrypt, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { body, equal, fail, listen, now, token } from './shared.mjs';
+import { body, equal, fail, listen, now, requireService, token } from './shared.mjs';
 import { atomic, db } from './storage/db.mjs';
 import { encryptedStorage, secret } from './storage/secrets.mjs';
-import { demoIdentities, uuidPattern } from './fixtures.mjs';
+import { demoIdentities, demoPortraits, uuidPattern } from './fixtures.mjs';
+import { callService, principal } from './services.mjs';
+import { createAudit } from './audit.mjs';
 
 const { encrypt, decrypt } = encryptedStorage('credit');
 const indexKey = secret('credit-index.key', () => Buffer.from(token(), 'hex'));
@@ -44,15 +46,20 @@ async function hashPassword(password, salt = token()) {
 }
 const unknownHash = await hashPassword(token());
 const account = async email => (await db.query('SELECT * FROM accounts WHERE email = $1', [email])).rows[0];
-for (const role of ['solicitante', 'analista']) {
-  const email = role + '@neolend.demo';
+for (const [name, role, fund] of [
+  ['solicitante', 'solicitante'], ['analista', 'analista'], ['gestor','gestor'],
+  ['inversionista','inversionista','FONDO-A'], ['inversionista.oriente','inversionista','FONDO-B'],
+  ['regulador','regulador']
+]) {
+  const email = name + '@neolend.demo';
   if (!await account(email)) {
-    await db.query('INSERT INTO accounts VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING',
-      [randomUUID(), email, role, await hashPassword('NeoLendDemo2026!')]);
+    await db.query('INSERT INTO accounts (id,email,role,hash,fund) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (email) DO NOTHING',
+      [randomUUID(), email, role, await hashPassword('NeoLendDemo2026!'), fund || null]);
   }
 }
 
 const browserPort = process.env.PORT || '8080';
+const publicPort = process.env.PUBLIC_PORT || browserPort;
 function cookie(res, value, age) {
   res.setHeader('Set-Cookie', 'neolend=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age);
 }
@@ -66,7 +73,7 @@ async function login(req, res, register) {
   let user;
   if (register) {
     const inserted = await db.query(
-      'INSERT INTO accounts VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING RETURNING id, email, role',
+      'INSERT INTO accounts (id,email,role,hash) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING RETURNING id, email, role',
       [randomUUID(), address, 'solicitante', await hashPassword(password)]);
     user = inserted.rows[0];
     if (!user) fail(409, 'El correo ya tiene una cuenta.');
@@ -86,7 +93,7 @@ async function authenticate(req) {
   const raw = req.headers.cookie?.match(/(?:^|;\s*)neolend=([a-f0-9]{64})(?:;|$)/)?.[1];
   if (!raw) fail(401, 'Inicia sesión para continuar.');
   const { rows } = await db.query(
-    'SELECT a.id, a.email, a.role, s.id AS session FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.id = $1 AND s.expires > $2',
+    'SELECT a.id, a.email, a.role, a.fund, p.id AS person, s.id AS session FROM sessions s JOIN accounts a ON a.id = s.account LEFT JOIN persons p ON p.account=a.id WHERE s.id = $1 AND s.expires > $2',
     [digest(raw), Date.now()]);
   if (!rows.length) fail(401, 'Inicia sesión para continuar.');
   return rows[0];
@@ -100,7 +107,7 @@ const find = async (client, id) => (await client.query(selectApplication + ' WHE
 
 function view(row, role) {
   const item = decrypt(row.snapshot);
-  const { evaluation, identity, fixture, documentHash, ...summary } = item;
+  const { evaluation, identity, fixture, portrait, documentHash, ...summary } = item;
   return role === 'analista' ? { ...summary, evaluation, identity, documentHash } : { ...summary, score: evaluation?.score ?? null };
 }
 
@@ -118,7 +125,8 @@ const results = {
   APROBADO: ['CreditApproved', 'Aprobación automática según las reglas académicas.'],
   RECHAZADO: ['CreditRejected', 'El puntaje es inferior al mínimo de elegibilidad.'],
   REVISION_MANUAL: ['ManualReviewRequested', 'El monto supera USD 500 y requiere revisión de un analista.'],
-  PENDIENTE_DATOS: ['CreditPendingData', 'Falta información de una fuente crítica.']
+  PENDIENTE_DATOS: ['CreditPendingData', 'Falta información de una fuente crítica.'],
+  BLOQUEADO_FRAUDE: ['CreditBlocked', 'El documento coincide con un patrón de riesgo del entorno académico.']
 };
 const needsScoring = state => state === 'EN_EVALUACION' || state === 'PENDIENTE_DATOS';
 
@@ -142,14 +150,9 @@ async function completeScoring(row, user, started) {
   if (!needsScoring(item.state)) return view(row, user.role);
   let evaluation = null;
   try {
-    const response = await fetch('http://127.0.0.1:' + process.env.BASE_PORT + '/evaluations', {
-      method: 'POST',
-      signal: AbortSignal.timeout(23000),
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.INTERNAL_TOKEN },
-      body: JSON.stringify({ id: item.id, personId: row.person, fixture: item.fixture })
+    evaluation = await callService('scoring', '/evaluations', {
+      data: { id: item.id, personId: row.person, fixture: item.fixture, portrait: item.portrait }, timeout: 24500
     });
-    if (response.ok) evaluation = await response.json();
-    else await response.body?.cancel();
   } catch (error) {
     console.error('Scoring no disponible:', error.name);
   }
@@ -158,14 +161,18 @@ async function completeScoring(row, user, started) {
     const current = await find(client, item.id);
     const latest = decrypt(current.snapshot);
     if (!needsScoring(latest.state)) return view(current, user.role);
-    if (latest.state === 'PENDIENTE_DATOS' && (!evaluation || latest.evaluation && evaluation.score === null)) {
+    if (latest.state === 'PENDIENTE_DATOS' && !evaluation?.fraud?.matched
+        && (!evaluation || latest.evaluation && evaluation.score === null)) {
       return view(current, user.role);
     }
     let state = 'PENDIENTE_DATOS';
-    if (evaluation?.score != null) {
+    if (evaluation?.fraud?.matched) state = 'BLOQUEADO_FRAUDE';
+    else if (evaluation?.score != null) {
       state = item.cents > 50000 ? 'REVISION_MANUAL' : evaluation.score >= 650 ? 'APROBADO' : 'RECHAZADO';
     }
-    const final = { ...item, state, evaluation, reason: results[state][1], durationMs: Math.round(performance.now() - started) };
+    const final = { ...item, state, evaluation, rate: evaluation?.rate ?? 1800, term: 6,
+      reason: results[state][1], durationMs: Math.round(performance.now() - started) };
+    if (evaluation?.fraud) await append(client, { ...final, state: 'EN_EVALUACION' }, 'FraudChecked', 'sistema', evaluation.fraud);
     if (evaluation) await append(client, { ...final, state: 'EN_EVALUACION' }, 'ScoringCompleted', 'sistema', evaluation);
     await append(client, final, results[state][0], 'sistema');
     return view(await find(client, item.id), user.role);
@@ -177,8 +184,11 @@ async function apply(req, user) {
   const started = performance.now();
   const input = await body(req);
   const cents = amount(input.amount);
-  const fixture = typeof input.document === 'string' && /^NEOLEND DEMO BO\r?\n([A-Z0-9-]+)\r?\n?$/.exec(input.document)?.[1];
+  const parsed = typeof input.document === 'string' && /^NEOLEND DEMO BO\r?\n([A-Z0-9-]+)(?:\r?\nRETRATO ([0-9a-f]{32}))?\r?\n?$/.exec(input.document);
+  const fixture = parsed?.[1];
   if (!fixture || !Object.hasOwn(demoIdentities, fixture)) fail(422, 'Carga un documento de identidad demo válido.');
+  const portrait = parsed[2] ?? demoPortraits[fixture];
+  if (portrait !== demoPortraits[fixture]) fail(422, 'El retrato no coincide con el documento académico emitido.');
   const request = req.headers['idempotency-key'];
   if (typeof request !== 'string' || !uuidPattern.test(request)) fail(422, 'Identificador de envío inválido.');
   const documentHash = digest(input.document);
@@ -192,7 +202,7 @@ async function apply(req, user) {
       return find(client, previous.rows[0].id);
     }
     const person = await personFor(client, user, fixture);
-    const item = { id: randomUUID(), created: now(), cents, fixture, identity: demoIdentities[fixture],
+    const item = { id: randomUUID(), created: now(), cents, fixture, portrait, identity: demoIdentities[fixture],
       documentHash, state: 'EN_EVALUACION' };
     await client.query('INSERT INTO applications VALUES ($1, $2, $3, $4, $5)',
       [item.id, person, user.id, request, fingerprint]);
@@ -219,36 +229,84 @@ async function decide(req, user, id) {
     const row = await find(client, id);
     if (!row) fail(404, 'Solicitud no encontrada.');
     const item = decrypt(row.snapshot);
-    if (item.state !== 'REVISION_MANUAL' || item.evaluation?.score == null) fail(409, 'La solicitud ya no admite decisiones.');
+    if (item.state !== 'REVISION_MANUAL' || item.evaluation?.score == null || item.evaluation?.fraud?.matched) fail(409, 'La solicitud ya no admite decisiones.');
     await append(client, { ...item, state: decision, reason: reason.trim() }, results[decision][0], user.id);
     return view(await find(client, id), user.role);
   });
 }
 
-const files = { '/app.js': 'text/javascript', '/styles.css': 'text/css' };
+const audit = createAudit({ decrypt, signingKey, publicKey, keyId });
+
+async function internal(req, path) {
+  const item = /^\/internal\/applications\/([a-f0-9-]+)$/.exec(path);
+  if (req.method === 'GET' && item) {
+    const user = principal(req, 'solicitante');
+    const row = await find(db, item[1]);
+    if (!row || row.account !== user.id) fail(404, 'Solicitud no encontrada.');
+    const record = decrypt(row.snapshot);
+    if (!['APROBADO','DESEMBOLSADO'].includes(record.state)) fail(409, 'El crédito aún no está aprobado.');
+    return { id: record.id, cents: record.cents, state: record.state, identity: record.identity,
+      risk: record.evaluation?.risk || 'Medio', rate: record.rate ?? 1800, term: record.term ?? 6 };
+  }
+  if (req.method === 'POST' && path === '/internal/disbursements') {
+    requireService(req);
+    const event = await body(req);
+    if (!uuidPattern.test(event.id || '') || !uuidPattern.test(event.loanId || '') || !uuidPattern.test(event.receipt || '') ||
+        !['billetera','banco','corresponsal'].includes(event.channel) || !Number.isFinite(Date.parse(event.confirmedAt))) {
+      fail(422, 'Confirmación de desembolso inválida.');
+    }
+    return atomic(async client => {
+      await lock(client, 'application', event.id);
+      const row = await find(client, event.id);
+      if (!row) fail(404, 'Solicitud no encontrada.');
+      const item = decrypt(row.snapshot);
+      if (item.state === 'DESEMBOLSADO' && item.loanId === event.loanId) return { ok: true };
+      if (item.state !== 'APROBADO') fail(409, 'No se puede confirmar este desembolso.');
+      await append(client, { ...item, loanId: event.loanId, state: 'DESEMBOLSADO',
+        reason: 'El proveedor académico confirmó el desembolso.' }, 'DisbursementConfirmed', 'cartera', event);
+      return { ok: true };
+    });
+  }
+  fail(404, 'Ruta no disponible.');
+}
+
+const files = { '/app.js': 'text/javascript', '/views.js': 'text/javascript', '/styles.css': 'text/css' };
 async function route(req, res, path) {
   const method = req.method;
+  if (path.startsWith('/internal/')) return internal(req, path);
   if (method === 'GET' && Object.hasOwn(files, path)) {
     res.writeHead(200, { 'Content-Type': files[path] + '; charset=utf-8' }).end(readFileSync('web' + path));
     return;
   }
-  if (method === 'GET' && /^\/(?:login|app\/(?:solicitar|creditos)|analista\/solicitudes(?:\/[a-f0-9-]+)?)?$/.test(path)) {
+  if (method === 'GET' && /^\/(?:login|app\/(?:solicitar|creditos|aprender|desembolso\/[a-f0-9-]+)|analista\/solicitudes(?:\/[a-f0-9-]+)?|cobranza\/(?:cartera|prestamos\/[a-f0-9-]+)|inversionistas\/cartera|regulador\/auditoria)?$/.test(path)) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(readFileSync('web/index.html'));
     return;
   }
   const demo = method === 'GET' && /^\/demo\/([A-Z0-9-]+)\.txt$/.exec(path);
   if (demo && Object.hasOwn(demoIdentities, demo[1])) {
     res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Disposition': 'attachment; filename="' + demo[1] + '.txt"' })
-      .end('NEOLEND DEMO BO\n' + demo[1] + '\n');
+      .end('NEOLEND DEMO BO\n' + demo[1] + '\nRETRATO ' + demoPortraits[demo[1]] + '\n');
     return;
   }
   if (!path.startsWith('/api/')) fail(404, 'Ruta no disponible.');
   if (method === 'POST' && req.headers.origin &&
-      !['http://127.0.0.1:' + browserPort, 'http://localhost:' + browserPort].includes(req.headers.origin)) {
+      !['http://127.0.0.1:' + publicPort, 'http://localhost:' + publicPort].includes(req.headers.origin)) {
     fail(403, 'Origen no autorizado.');
   }
   if (method === 'POST' && ['/api/login', '/api/register'].includes(path)) return login(req, res, path.endsWith('/register'));
   const user = await authenticate(req);
+  if (path === '/api/audit' || path.startsWith('/api/audit/')) {
+    requireRole(user, 'regulador');
+    return audit(req, path);
+  }
+  const downstream = /^\/api\/(portfolio|education)(\/.*)$/.exec(path);
+  if (downstream && ['GET','POST'].includes(method)) {
+    if (downstream[1] === 'portfolio' && !/^\/(?:disbursements|loans|collections|fund)(?:\/|$)/.test(downstream[2])) fail(404, 'Ruta no disponible.');
+    if (downstream[1] === 'education' && !/^\/(?:course|activities)(?:\/|$)/.test(downstream[2])) fail(404, 'Ruta no disponible.');
+    return callService(downstream[1], downstream[2], {
+      user, data: method === 'POST' ? await body(req) : undefined, key: req.headers['idempotency-key'], timeout: 10000
+    });
+  }
   if (method === 'GET' && path === '/api/session') return { email: user.email, role: user.role };
   if (method === 'POST' && path === '/api/logout') {
     await db.query('DELETE FROM sessions WHERE id = $1', [user.session]);
@@ -257,6 +315,7 @@ async function route(req, res, path) {
   }
   if (path === '/api/applications' && method === 'POST') return apply(req, user);
   if (path === '/api/applications' && method === 'GET') {
+    if (!['analista','solicitante'].includes(user.role)) fail(403, 'Tu cuenta no tiene permiso para esta acción.');
     const own = user.role !== 'analista';
     const { rows } = await db.query(selectApplication + (own ? ' WHERE a.account = $1' : '') + ' ORDER BY p.created DESC, p.id',
       own ? [user.id] : []);
@@ -268,6 +327,7 @@ async function route(req, res, path) {
     if (method === 'POST' && action === 'decision') return decide(req, user, id);
     if (method === 'POST' && action === 'retry') return retry(user, id);
     if (method === 'GET' && !action) {
+      if (!['analista','solicitante'].includes(user.role)) fail(403, 'Tu cuenta no tiene permiso para esta acción.');
       const row = await find(db, id);
       if (!row || user.role !== 'analista' && row.account !== user.id) fail(404, 'Solicitud no encontrada.');
       return view(row, user.role);

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import pg from 'pg';
 import { dataPath, encryptedStorage, secret } from './secrets.mjs';
-import { schemas } from './schema.mjs';
+import { additions, schemas } from './schema.mjs';
 
 const run = promisify(execFile);
 const clusterPath = () => dataPath('postgres');
@@ -51,8 +51,8 @@ async function launchCluster(settings) {
   if (code !== 0) throw new Error('PostgreSQL no inició. Revisa ' + dataPath('postgres.log'));
 }
 
-function adminClient(database, port, password) {
-  return new pg.Client({ host, port, user: clusterUser, password, database, connectionTimeoutMillis: 5000 });
+export function adminClient(database, port, password, server = host) {
+  return new pg.Client({ host: server, port, user: clusterUser, password, database, connectionTimeoutMillis: 5000 });
 }
 
 async function importLegacy(client, service, tables) {
@@ -81,11 +81,12 @@ async function importLegacy(client, service, tables) {
   }
 }
 
-async function provision(cluster, service, port, adminPassword) {
+export async function provision(cluster, service, port, adminPassword, {
+  server = host, password = credential(roleName(service)), legacy = true
+} = {}) {
   const schema = schemas[service];
   const user = roleName(service);
   const database = databaseName(service);
-  const password = credential(user);
   if (!/^[a-f0-9]{64}$/.test(password)) throw new Error('La credencial local de ' + service + ' tiene formato inválido.');
   const role = await cluster.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [user]);
   if (!role.rowCount) await cluster.query("CREATE ROLE " + user + " LOGIN NOINHERIT PASSWORD '" + password + "'");
@@ -93,7 +94,7 @@ async function provision(cluster, service, port, adminPassword) {
   if (!db.rowCount) await cluster.query('CREATE DATABASE ' + database);
   await cluster.query('REVOKE ALL ON DATABASE ' + database + ' FROM PUBLIC');
   await cluster.query('GRANT CONNECT ON DATABASE ' + database + ' TO ' + user);
-  const client = adminClient(database, port, adminPassword);
+  const client = adminClient(database, port, adminPassword, server);
   await client.connect();
   try {
     await client.query('BEGIN');
@@ -103,10 +104,16 @@ async function provision(cluster, service, port, adminPassword) {
     const migration = await client.query('SELECT 1 FROM schema_version WHERE version = 1');
     if (!migration.rowCount) {
       for (const statement of schema.sql) await client.query(statement);
-      await importLegacy(client, service, schema.legacy);
+      if (legacy) await importLegacy(client, service, schema.legacy);
       await client.query('INSERT INTO schema_version VALUES (1)');
     }
-    for (const grant of schema.grants) await client.query('GRANT ' + grant + ' TO ' + user);
+    const expansion = additions[service];
+    const migrated = await client.query('SELECT 1 FROM schema_version WHERE version = 2');
+    if (!migrated.rowCount) {
+      for (const statement of expansion.sql) await client.query(statement);
+      await client.query('INSERT INTO schema_version VALUES (2)');
+    }
+    for (const grant of [...schema.grants, ...expansion.grants]) await client.query('GRANT ' + grant + ' TO ' + user);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -114,7 +121,7 @@ async function provision(cluster, service, port, adminPassword) {
   } finally {
     await client.end();
   }
-  return 'postgresql://' + user + ':' + password + '@' + host + ':' + port + '/' + database;
+  return 'postgresql://' + user + ':' + password + '@' + server + ':' + port + '/' + database;
 }
 
 export async function startDatabase() {

@@ -3,15 +3,18 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { SaxesParser } from 'saxes';
 import { body, fail, listen, now, readText, requireService } from './shared.mjs';
 import { demoIdentities } from './fixtures.mjs';
+import { createHmac, randomBytes } from 'node:crypto';
+import { db } from './storage/db.mjs';
+import { encryptedStorage, secret } from './storage/secrets.mjs';
 
 const soapNamespace = 'http://schemas.xmlsoap.org/soap/envelope/';
 const demoNamespace = 'urn:neolend:demo:bureau:v1';
 const sandboxLabel = 'Sandbox académico NeoLend';
 const sources = [
-  { id: 'bureau', name: 'Buró de crédito', metric: 'Historial al día', protocol: 'SOAP', values: [95, 88, 18, null] },
-  { id: 'utilities', name: 'Servicios públicos', metric: 'Pagos puntuales', protocol: 'REST', values: [88, 94, 36, 75] },
-  { id: 'wallet', name: 'Billetera digital', metric: 'Regularidad de transacciones', protocol: 'REST', values: [91, 78, 28, 87] },
-  { id: 'commerce', name: 'Comercio electrónico', metric: 'Compras sin incidencias', protocol: 'REST', values: [74, 89, 20, 82] }
+  { id: 'bureau', name: 'Buró de crédito', metric: 'Historial al día', protocol: 'SOAP', values: [95, 88, 18, null, 90] },
+  { id: 'utilities', name: 'Servicios públicos', metric: 'Pagos puntuales', protocol: 'REST', values: [88, 94, 36, 75, 94] },
+  { id: 'wallet', name: 'Billetera digital', metric: 'Regularidad de transacciones', protocol: 'REST', values: [91, 78, 28, 87, 91] },
+  { id: 'commerce', name: 'Comercio electrónico', metric: 'Compras sin incidencias', protocol: 'REST', values: [74, 89, 20, 82, 93] }
 ];
 const fixtureIds = Object.keys(demoIdentities);
 
@@ -88,7 +91,7 @@ export async function startDemoProviders(port) {
     writeSoap(res, 200, soap('GetBureauHistoryResponse', {
       Value: record.value, ObservedAt: record.observedAt, ValidUntil: record.validUntil
     }));
-  }, port, 'fuentes-academicas');
+  }, port, 'fuentes-academicas', '127.0.0.1');
   await once(server, 'listening');
 }
 
@@ -134,5 +137,80 @@ async function collect(source, fixture, port) {
 }
 
 export function collectSources(fixture, port) {
-  return Promise.all(sources.map(source => collect(source, fixture, port)));
+  return Promise.all(sources.map(source => source.id === 'bureau' ? bureau(source, fixture, port) : collect(source, fixture, port)));
+}
+
+const cacheKey = secret('bureau-cache-index.key', () => randomBytes(32));
+const cacheStore = encryptedStorage('scoring');
+const cacheTtl = Number(process.env.BUREAU_CACHE_TTL_MS ?? 900000);
+if (!Number.isInteger(cacheTtl) || cacheTtl < 0) throw new Error('TTL de caché del buró inválido.');
+const requests = [];
+const pending = new Map();
+let consecutiveFailures = 0;
+let openUntil = 0;
+let probe = false;
+
+export function bureauState() {
+  return { state: probe ? 'HALF_OPEN' : openUntil > Date.now() ? 'OPEN' : openUntil ? 'READY_TO_PROBE' : 'CLOSED',
+    openUntil: openUntil ? new Date(openUntil).toISOString() : null, consecutiveFailures };
+}
+
+async function limit() {
+  const deadline = Date.now() + 2500;
+  while (Date.now() < deadline) {
+    const time = Date.now();
+    while (requests.length && requests[0] <= time - 1000) requests.shift();
+    if (requests.length < 10) {
+      requests.push(time);
+      return true;
+    }
+    await delay(Math.max(1, requests[0] + 1000 - time));
+  }
+  return false;
+}
+
+async function bureau(source, fixture, port) {
+  const identity = createHmac('sha256', cacheKey).update('BO:' + fixture).digest('hex');
+  const cache = await db.query('SELECT snapshot FROM bureau_cache WHERE identity=$1 AND valid_until>clock_timestamp()', [identity]);
+  if (cache.rowCount) return { ...cacheStore.decrypt(cache.rows[0].snapshot), cached: true };
+  const existing = pending.get(identity);
+  if (existing) return existing;
+  const unavailable = status => ({ id: source.id, name: source.name, metric: source.metric, provider: sandboxLabel,
+    protocol: source.protocol, status, value: null, observedAt: null, validUntil: null });
+  const attempt = (async () => {
+    if (openUntil > Date.now() || probe) return unavailable('CIRCUITO_ABIERTO');
+    const halfOpen = Boolean(openUntil);
+    if (halfOpen) probe = true;
+    try {
+      if (!await limit()) return unavailable('LIMITE_PROVEEDOR');
+      if (!halfOpen && openUntil) return unavailable('CIRCUITO_ABIERTO');
+      const observation = await collect(source, fixture, port);
+      if (observation.status === 'DISPONIBLE') {
+        if (halfOpen || !openUntil) {
+          consecutiveFailures = 0;
+          openUntil = 0;
+        }
+        const expiry = new Date(Math.min(Date.parse(observation.validUntil), Date.now() + cacheTtl));
+        await db.query('INSERT INTO bureau_cache VALUES($1,$2,$3) ON CONFLICT (identity) DO UPDATE SET valid_until=EXCLUDED.valid_until,snapshot=EXCLUDED.snapshot',
+          [identity, expiry.toISOString(), cacheStore.encrypt(observation)]);
+      } else if (observation.status === 'ERROR_PROVEEDOR') {
+        if (!openUntil || halfOpen) {
+          consecutiveFailures++;
+          if (halfOpen || consecutiveFailures >= 3) openUntil = Date.now() + 30000;
+        }
+      } else if (halfOpen) {
+        openUntil = 0;
+        consecutiveFailures = 0;
+      }
+      return observation;
+    } finally {
+      if (halfOpen) probe = false;
+    }
+  })();
+  pending.set(identity, attempt);
+  try {
+    return await attempt;
+  } finally {
+    pending.delete(identity);
+  }
 }
