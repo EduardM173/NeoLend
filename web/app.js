@@ -1,6 +1,7 @@
 const root = document.querySelector('#root');
 const brand = '<div class="brand"><svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0F766E"/><path d="M11 29V13l13 14V12m-5 5 6-5 5 4" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>NeoLend</strong><small>Financial Corp.</small></div></div>';
 const labels = { EN_EVALUACION:'En evaluación', APROBADO:'Aprobado', RECHAZADO:'Rechazado', REVISION_MANUAL:'Revisión manual', PENDIENTE_DATOS:'Pendiente de datos' };
+const sourceStatuses = { DISPONIBLE:'Disponible', SIN_DATOS:'Sin datos', ERROR_PROVEEDOR:'Fuente no disponible', VENCIDA:'Dato vencido' };
 const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',currencyDisplay:'code'});
 const date = new Intl.DateTimeFormat('es-BO',{dateStyle:'medium',timeStyle:'short',timeZone:'America/La_Paz'});
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -67,27 +68,47 @@ function login(register=false) {
 function request(path) {
   shell(path,'<h1>Solicita tu crédito</h1><div class="request-grid"><section class="card"><form id="request-form">'+
     '<label for="amount">Monto solicitado (USD)</label><input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required>'+
-    '<label for="document">Documento de identidad</label><div class="upload"><input required type="file" id="document" accept=".txt,text/plain" aria-describedby="document-help">'+
+    '<label id="document-label" for="document">Documento de identidad</label><div class="upload"><div class="upload-control">'+
+    '<input type="file" id="document" accept=".txt,text/plain" aria-labelledby="document-label" aria-required="true" aria-describedby="document-help file-name">'+
+    '<label class="upload-button" for="document">Seleccionar archivo</label><span id="file-name" aria-live="polite">Ningún archivo seleccionado</span></div>'+
     '<small id="document-help">Usa un archivo ficticio de NeoLend.</small></div><p class="message" role="status"></p>'+
     '<button type="submit">Solicitar crédito</button></form></section><section class="card demo"><h2>Documentos demo</h2>'+
     '<ul><li><a href="/demo/ALBA-450.txt">Alba Vargas</a></li><li><a href="/demo/DIEGO-750.txt">Diego Rojas</a></li>'+
     '<li><a href="/demo/LUCIA-BAJO.txt">Lucía Flores</a></li><li><a href="/demo/MATEO-SIN-BURO.txt">Mateo Salas</a></li></ul></section></div>');
   const form = document.querySelector('#request-form');
+  const documentInput = form.querySelector('#document');
+  const fileName = form.querySelector('#file-name');
+  const fileLabel = form.querySelector('.upload-button');
   let key = crypto.randomUUID();
   form.oninput = () => { key = crypto.randomUUID(); };
+  documentInput.onchange = () => {
+    const file = documentInput.files[0];
+    fileName.textContent = file?.name || 'Ningún archivo seleccionado';
+    fileLabel.textContent = file ? 'Cambiar archivo' : 'Seleccionar archivo';
+    message(form,'');
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     const button = event.submitter;
-    const file = document.querySelector('#document').files[0];
+    const file = documentInput.files[0];
     if (!file || file.size > 4096) { message(form,'Selecciona un documento demo de hasta 4 KB.'); return; }
+    const current = screen;
+    const amount = form.amount.value;
     button.disabled = true;
+    form.amount.disabled = true;
+    documentInput.disabled = true;
     message(form,'Consultando la evidencia de la solicitud…');
     try {
-      const result = await api('/applications',{amount:form.amount.value,document:await file.text()},key);
+      const result = await api('/applications',{amount,document:await file.text()},key);
+      if (current !== screen) return;
       history.pushState(null,'','/app/creditos?id='+encodeURIComponent(result.id));
       render();
     } catch (error) { message(form,error.message); }
-    finally { button.disabled = false; }
+    finally {
+      button.disabled = false;
+      form.amount.disabled = false;
+      documentInput.disabled = false;
+    }
   };
 }
 function record(item) {
@@ -98,13 +119,37 @@ function record(item) {
 function credits(path,items) {
   const id = new URLSearchParams(location.search).get('id') || items[0]?.id;
   const item = items.find(row => row.id === id);
-  const list = items.map(row => '<a class="credit-row" href="/app/creditos?id='+esc(row.id)+'" data-route>'+
+  const list = items.map(row => '<a class="credit-row" href="/app/creditos?id='+esc(row.id)+'" data-route'+
+    (row.id === id ? ' aria-current="true"' : '')+'>'+
     '<span><strong>'+money.format(row.cents/100)+'</strong><small>'+date.format(new Date(row.created))+'</small></span>'+pill(row.state)+'</a>').join('');
-  shell(path,'<h1>Mis créditos</h1>'+(items.length ? '<div class="request-grid"><section class="card credit-list"><h2>Solicitudes</h2>'+list+'</section>'+
-    (item ? '<section class="card"><div class="heading"><h2>Solicitud '+tag(item.id)+'</h2>'+pill(item.state)+'</div>'+record(item)+
+  const retry = item && ['PENDIENTE_DATOS','EN_EVALUACION'].includes(item.state);
+  const resultCard = item ? '<section class="card" id="application-result" tabindex="-1"><div class="heading"><h2>Solicitud '+tag(item.id)+'</h2>'+pill(item.state)+'</div>'+record(item)+
       '<p>'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
-      (item.state === 'APROBADO' ? '<p class="muted">Condiciones académicas previstas · 6 cuotas mensuales · 18% tasa nominal anual.</p>' : '')+'</section>' : '')+'</div>' :
+      (item.state === 'APROBADO' ? '<p class="muted">Condiciones académicas previstas · 6 cuotas mensuales · 18% tasa nominal anual.</p>' : '')+
+      (retry ? '<form id="retry"><p class="message" role="status"></p><button>Reintentar evaluación</button></form>' : '')+'</section>' :
+      '<section class="card" id="application-result"><p>Selecciona una solicitud de la lista para ver su resultado.</p></section>';
+  shell(path,'<h1>Mis créditos</h1>'+(items.length ? '<div class="request-grid credits-grid">'+resultCard+
+    '<section class="card credit-list"><h2>Solicitudes</h2>'+list+'</section></div>' :
     '<section class="card"><p>Aún no tienes solicitudes.</p><a class="button" href="/app/solicitar" data-route>Solicitar crédito</a></section>'));
+  if (item && location.search && matchMedia('(max-width: 720px)').matches) {
+    const result = document.querySelector('#application-result');
+    result.focus({ preventScroll: true });
+  }
+  if (retry) document.querySelector('#retry').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = event.submitter;
+    const current = screen;
+    button.disabled = true;
+    message(form,'Volviendo a consultar las fuentes…');
+    try {
+      const result = await api('/applications/'+item.id+'/retry',{});
+      if (current !== screen) return;
+      if (result.state === 'PENDIENTE_DATOS') message(form,'Una fuente crítica sigue sin estar disponible.');
+      else render();
+    } catch (error) { message(form,error.message); }
+    finally { button.disabled = false; }
+  };
 }
 function analyst(path,items) {
   const rows = items.map(row => '<tr><td>'+tag(row.id)+'</td><td>'+esc(row.identity)+'</td><td>'+money.format(row.cents/100)+
@@ -124,9 +169,15 @@ function detail(path,item) {
       '" style="width:'+magnitude+'%;left:'+(c < 0 ? 50-magnitude : 50)+'%"></i></div><strong>'+
       (c == null ? '—' : (c >= 0 ? '+' : '')+c.toFixed(3))+'</strong></div>';
   }).join('') || '';
-  const sources = evaluation?.sources.map(source => '<li><strong>'+esc(source.name)+'</strong><span>'+esc(source.metric)+' · '+
-    (source.value == null ? 'Sin datos' : source.value+'%')+'</span><small>'+esc(source.provider)+' · '+
-    date.format(new Date(source.observedAt))+'</small></li>').join('') || '';
+  const sources = evaluation?.sources.map(source => {
+    const status = sourceStatuses[source.status] || 'Sin datos';
+    const value = source.value == null ? '' : ' · '+source.value+'%';
+    const protocol = source.protocol ? ' · '+esc(source.protocol) : '';
+    const observed = source.observedAt ? ' · Consulta '+date.format(new Date(source.observedAt)) : '';
+    const validity = source.validUntil ? '<small>Vigente hasta '+date.format(new Date(source.validUntil))+'</small>' : '';
+    return '<li><strong>'+esc(source.name)+'</strong><span>'+esc(source.metric)+value+' · '+esc(status)+
+      '</span><small>'+esc(source.provider)+protocol+observed+'</small>'+validity+'</li>';
+  }).join('') || '';
   shell(path,'<a class="back" href="/analista/solicitudes" data-route>← Solicitudes</a><div class="heading"><h1>Solicitud '+
     tag(item.id)+'</h1>'+pill(item.state)+'</div><section class="card evaluation-head"><h2>'+esc(item.identity)+'</h2>'+record(item)+'</section>'+
     '<div class="evaluation-grid"><div><section class="card"><h2>Contribuciones SHAP</h2>'+
