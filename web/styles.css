@@ -284,6 +284,38 @@ progress { width: 100%; accent-color: var(--teal); }
 .fund-top-note b { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:#dcefeb; color:var(--teal); }
 @media(max-width:720px) { .fund-top-note { display:none; } }
 
+.edu-heading h1 { margin-bottom: 7px; }
+.edu-heading p { margin: 0; color: var(--muted); }
+.edu-content { display: grid; gap: 12px; max-width: 700px; margin-top: 18px; }
+.edu-content .card { padding: 16px; }
+.edu-progress-top, .edu-reward > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.edu-progress-top strong { display: block; font-size: 26px; margin-top: 4px; }
+.edu-emblem { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 15px; background: #e6f3f1; color: var(--teal); font-size: 29px; }
+.edu-progress progress { appearance: none; display: block; width: 100%; height: 8px; margin: 12px 0 8px; border: 0; }
+.edu-progress progress::-webkit-progress-bar { background: #dfe5ee; border-radius: 8px; }
+.edu-progress progress::-webkit-progress-value { background: var(--teal); border-radius: 8px; }
+.edu-progress progress::-moz-progress-bar { background: var(--teal); border-radius: 8px; }
+.edu-kicker { color: var(--teal); font-size: 12px; font-weight: 600; text-transform: uppercase; margin-bottom: 5px; }
+.edu-course h2, .edu-reward h2 { margin: 0 0 9px; }
+.edu-activities { list-style: none; padding: 0; margin: 0 0 10px; }
+.edu-activities a { display: flex; gap: 12px; align-items: center; min-height: 42px; padding: 5px 4px; text-decoration: none; color: var(--navy); }
+.edu-activities a[aria-current] { background: #f0f8f7; border-radius: 6px; }
+.edu-activities small { display: block; }
+.edu-icon { font-size: 17px; width: 16px; flex: none; }
+.edu-done, .edu-reward strong, .edu-reward h2 span { color: var(--teal); }
+.edu-lesson { border-top: 1px solid var(--line); padding-top: 10px; }
+.edu-lesson h3 { font-size: 14px; margin: 0 0 6px; }
+.edu-lesson p { color: var(--muted); margin: 0 0 10px; }
+.edu-lesson button { width: 100%; }
+.edu-reward > div { margin: 8px 0; }
+@media(max-width:720px) {
+  .education-view .edu-heading { margin: -16px -16px 0; padding: 8px 20px 16px; background: var(--navy); color: white; }
+  .education-view .edu-heading h1 { font-size: 25px; }
+  .education-view .edu-heading p { color: #d1e0ec; }
+  .edu-content { margin-top: 12px; gap: 10px; }
+  .edu-content .card { padding: 12px; }
+}
+
 /* Analyst inbox (P04) */
 .p04-heading { margin-bottom: 20px; }
 .p04-heading h1 { margin: 0 0 6px; color: var(--navy); }

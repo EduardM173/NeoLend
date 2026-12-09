@@ -103,7 +103,8 @@ function request(path) {
     '<button type="submit">Solicitar crédito</button></form></section><section class="card demo"><h2>Documentos demo</h2>'+
     '<ul><li><a href="/demo/ALBA-450.txt">Alba Vargas</a></li><li><a href="/demo/DIEGO-750.txt">Diego Rojas</a></li>'+
     '<li><a href="/demo/LUCIA-BAJO.txt">Lucía Flores</a></li><li><a href="/demo/MATEO-SIN-BURO.txt">Mateo Salas</a></li>'+
-    '<li><a href="/demo/INES-FRAUDE.txt">Inés Vega</a></li></ul></section></div>');
+    '<li><a href="/demo/INES-FRAUDE.txt">Inés Vega</a></li>'+
+    (user.email==='aprendiz@neolend.demo'?'<li><a href="/demo/NORA-EDU.txt">Nora Méndez</a></li>':'')+'</ul></section></div>');
   const form = document.querySelector('#request-form');
   const documentInput = form.querySelector('#document');
   const fileName = form.querySelector('#file-name');
