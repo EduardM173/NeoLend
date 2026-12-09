@@ -83,23 +83,49 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
       },'¿Confirmas que el corresponsal entregó el efectivo de prueba?');
       return;
     }
+    const channelIcons = {
+      billetera:'<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a2 2 0 0 1 2 2v1"/><path d="M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H4z"/><circle cx="16" cy="13.5" r="1.2"/></svg>',
+      banco:'<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M3 9.5 12 4l9 5.5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>',
+      corresponsal:'<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M4 10 5.5 5h13L20 10"/><path d="M4 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0"/><path d="M5.5 12.5V20h13v-7.5"/><path d="M10 20v-4h4v4"/></svg>'
+    };
+    const destinationField = (name,label,hint,placeholder) => {
+      const id = 'withdraw-'+name;
+      return '<label for="'+id+'">'+label+'<input id="'+id+'" name="'+name+'" type="text" placeholder="'+esc(placeholder)+'" required aria-describedby="'+id+'-hint">'+
+        '<small class="field-hint" id="'+id+'-hint">'+esc(hint)+'</small></label>';
+    };
     shell(path,head+'<section class="card"><form id="withdraw" class="disbursement-form">'+
       '<fieldset><legend>Canal de desembolso</legend><p class="helper">Selecciona cómo quieres recibir los fondos.</p>'+
       '<div class="channel-grid">'+
-      [['billetera','Billetera digital'],['banco','Cuenta bancaria'],['corresponsal','Corresponsal bancario']]
-        .map(([value,label],index)=>'<label class="channel-card"><input type="radio" name="channel" value="'+value+'"'+
-          (index===0?' checked':'')+'><span class="channel-copy"><strong>'+label+'</strong></span></label>').join('')+
+      [['billetera','Billetera digital','Recibe en tu billetera móvil de prueba.'],
+        ['banco','Cuenta bancaria','Transfiere a una cuenta bancaria de prueba.'],
+        ['corresponsal','Corresponsal bancario','Retira en efectivo en un punto autorizado.']]
+        .map(([value,label,description],index)=>'<label class="channel-card"><input type="radio" name="channel" value="'+value+'"'+
+          (index===0?' checked':'')+'><span class="channel-icon" aria-hidden="true">'+channelIcons[value]+'</span>'+
+          '<span class="channel-copy"><strong>'+label+'</strong><small>'+description+'</small></span>'+
+          '<span class="channel-check" aria-hidden="true"></span></label>').join('')+
       '</div></fieldset><div id="destination" class="destination"></div>'+status(transfer?.error)+
       '<div class="confirm-bar"><button type="submit" id="confirm-disbursement">Confirmar desembolso</button></div></form></section>');
     const form=document.querySelector('#withdraw');
     const target=form.querySelector('#destination');
     const methods = {
-      billetera:field('wallet','Identificador de billetera'),
-      banco:field('bank','Banco')+field('bankAccount','Número de cuenta'),
-      corresponsal:'<label>Punto de retiro<select name="branch" required><option value="">Selecciona un punto</option><option>Centro</option><option>Zona Sur</option></select></label>'
+      billetera:'<h3 class="destination-title">Datos de la billetera</h3>'+
+        destinationField('wallet','Identificador de billetera','Usa un identificador ficticio de la demo, por ejemplo 7712 3456.','7712 3456'),
+      banco:'<h3 class="destination-title">Datos de la cuenta</h3>'+
+        destinationField('bank','Banco','Nombre del banco de prueba.','Banco de prueba')+
+        destinationField('bankAccount','Número de cuenta','Cuenta ficticia de 8 a 12 dígitos.','000123456789'),
+      corresponsal:'<h3 class="destination-title">Punto de retiro</h3>'+
+        '<label for="withdraw-branch">Punto de retiro<select id="withdraw-branch" name="branch" required aria-describedby="withdraw-branch-hint">'+
+        '<option value="">Selecciona un punto</option><option>Centro</option><option>Zona Sur</option></select>'+
+        '<small class="field-hint" id="withdraw-branch-hint">Al confirmar recibirás un código para validar la entrega del efectivo de prueba.</small></label>'
     };
     if (transfer?.channel) form.elements.channel.value=transfer.channel;
-    const paint=()=>{ target.innerHTML=methods[form.elements.channel.value]; };
+    const paint=()=>{
+      form.querySelectorAll('.channel-card').forEach(card=>{
+        const input=card.querySelector('input');
+        card.classList.toggle('is-selected',input.checked);
+      });
+      target.innerHTML=methods[form.elements.channel.value];
+    };
     form.querySelectorAll('[name=channel]').forEach(input=>input.addEventListener('change',paint));
     paint();
     submit(form,async(data,key)=>{
