@@ -60,7 +60,7 @@ function go(path,replace=false) {
   if (location.pathname+location.search !== path) history[replace ? 'replaceState' : 'pushState'](null,'',path);
   render();
 }
-function links(path, icons = false) {
+function links(path,icons=false) {
   return navigation[user.role].links.map(([href,label]) => '<a href="'+href+'" data-route'+
     (path.startsWith(href) || href==='/app/creditos'&&path.startsWith('/app/desembolso/') ||
     href==='/cobranza/cartera'&&path.startsWith('/cobranza/prestamos/') ? ' aria-current="page"' : '')+'>'+(icons ? icon(navIcons[href] || 'file')+'<span>'+label+'</span>' : label)+'</a>').join('');
