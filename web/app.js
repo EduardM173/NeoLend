@@ -173,13 +173,42 @@ function credits(path,items) {
   };
 }
 function analyst(path,items) {
-  const rows = items.map(row => '<tr><td>'+tag(row.id)+'</td><td>'+esc(row.identity)+'</td><td>'+money.format(row.cents/100)+
-    '</td><td>'+date.format(new Date(row.created))+'</td><td>'+esc(row.evaluation?.score ?? '—')+'</td><td>'+pill(row.state)+
-    '</td><td><a href="/analista/solicitudes/'+esc(row.id)+'" data-route>Ver evaluación</a></td></tr>').join('');
-  shell(path,'<h1>Solicitudes</h1><section class="card table-card">'+(rows ?
-    '<div class="table-scroll" tabindex="0" aria-label="Solicitudes de crédito"><table><thead><tr><th>ID</th><th>Solicitante</th>'+
-    '<th>Monto USD</th><th>Fecha</th><th>Puntaje</th><th>Estado</th><th>Evaluación</th></tr></thead><tbody>'+rows+'</tbody></table></div>' :
-    '<p>Aún no hay solicitudes de crédito.</p>')+'</section>');
+  const usd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+  const day = new Intl.DateTimeFormat('es-BO',{day:'2-digit',month:'short',year:'numeric',timeZone:'America/La_Paz'});
+  const time = new Intl.DateTimeFormat('es-BO',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/La_Paz'});
+  const stamp = value => {
+    const d = new Date(value);
+    return day.format(d).replaceAll('.','').replace(/\bde\b\s*/gi,'').replace(/\s+/g,' ').trim()+' · '+time.format(d);
+  };
+  const stateLabels = { ...labels, REVISION_MANUAL:'En revisión manual', BLOQUEADO_FRAUDE:'Bloqueado por fraude' };
+  const badge = state => '<span class="p04-badge p04-state-'+esc(state)+'">'+esc(stateLabels[state] || state)+'</span>';
+  const states = [...new Set(['REVISION_MANUAL','APROBADO','BLOQUEADO_FRAUDE','RECHAZADO','PENDIENTE_DATOS','EN_EVALUACION',...items.map(r=>r.state)])];
+  const options = ['<option value="">Todos los estados</option>',...states.map(s=>'<option value="'+esc(s)+'">'+esc(stateLabels[s] || s)+'</option>')].join('');
+  const funnel = '<svg class="p04-funnel" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2v4.1l-3 1.4V8.2L2 3z"/></svg>';
+  const chevron = '<svg class="p04-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
+  shell(path,'<div class="p04"><div class="p04-heading"><h1>Solicitudes</h1><p>Consulta y evaluación de las solicitudes de crédito.</p></div>'+
+    '<section class="card p04-card"><div class="p04-bar"><h2>Bandeja de solicitudes</h2>'+
+    '<label class="p04-filter" for="p04-state-filter">'+funnel+'<select id="p04-state-filter" aria-label="Filtrar por estado">'+options+'</select>'+chevron+'</label>'+
+    '</div><div id="p04-body"></div><div class="p04-footer" id="p04-footer"></div></section></div>');
+  const body = document.querySelector('#p04-body');
+  const footer = document.querySelector('#p04-footer');
+  const select = document.querySelector('#p04-state-filter');
+  const paint = () => {
+    const active = select.value;
+    const list = active ? items.filter(row => row.state === active) : items;
+    const rows = list.map(row => '<tr><td class="p04-id">'+tag(row.id)+'</td><td class="p04-name">'+esc(row.identity)+
+      '</td><td class="p04-num">'+usd.format(row.cents/100)+'</td><td class="p04-date">'+esc(stamp(row.created))+
+      '</td><td class="p04-num">'+esc(row.evaluation?.score ?? 'N/D')+'</td><td>'+badge(row.state)+
+      '</td><td><a class="p04-action" href="/analista/solicitudes/'+esc(row.id)+'" data-route>Ver evaluación →</a></td></tr>').join('');
+    body.innerHTML = rows ?
+      '<div class="table-scroll" tabindex="0" aria-label="Solicitudes de crédito"><table class="p04-table"><thead><tr>'+
+      '<th scope="col">ID</th><th scope="col">Solicitante</th><th scope="col">Monto (USD)</th><th scope="col">Fecha de solicitud</th>'+
+      '<th scope="col">Score</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead><tbody>'+rows+'</tbody></table></div>' :
+      '<p class="p04-empty">'+(items.length ? 'No hay solicitudes con el estado seleccionado.' : 'Aún no hay solicitudes de crédito.')+'</p>';
+    footer.textContent = (list.length === 1 ? '1 solicitud' : list.length+' solicitudes')+' · Entorno de prueba';
+  };
+  select.onchange = paint;
+  paint();
 }
 function detail(path,item) {
   const evaluation = item.evaluation;
