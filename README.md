@@ -38,6 +38,7 @@ Todas usan la contraseña de prueba `NeoLendDemo2026!`.
 | Rol | Correo | Uso |
 | --- | --- | --- |
 | Solicitante | `solicitante@neolend.demo` | Solicitudes, desembolso, créditos y cursos |
+| Aprendiz | `aprendiz@neolend.demo` | Educación financiera desde cero en una instalación nueva; identidad demo de Nora Méndez vinculada |
 | Analista | `analista@neolend.demo` | Scoring, SHAP y decisión manual |
 | Gestor | `gestor@neolend.demo` | Cronogramas, pagos, acuerdos y reestructuración |
 | Inversionista | `inversionista@neolend.demo` | Indicadores del Fondo Altiplano |

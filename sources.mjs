@@ -11,10 +11,10 @@ const soapNamespace = 'http://schemas.xmlsoap.org/soap/envelope/';
 const demoNamespace = 'urn:neolend:demo:bureau:v1';
 const sandboxLabel = 'Sandbox académico NeoLend';
 const sources = [
-  { id: 'bureau', name: 'Buró de crédito', metric: 'Historial al día', protocol: 'SOAP', values: [95, 88, 18, null, 90] },
-  { id: 'utilities', name: 'Servicios públicos', metric: 'Pagos puntuales', protocol: 'REST', values: [88, 94, 36, 75, 94] },
-  { id: 'wallet', name: 'Billetera digital', metric: 'Regularidad de transacciones', protocol: 'REST', values: [91, 78, 28, 87, 91] },
-  { id: 'commerce', name: 'Comercio electrónico', metric: 'Compras sin incidencias', protocol: 'REST', values: [74, 89, 20, 82, 93] }
+  { id: 'bureau', name: 'Buró de crédito', metric: 'Historial al día', protocol: 'SOAP', values: [95, 88, 18, null, 90, 92] },
+  { id: 'utilities', name: 'Servicios públicos', metric: 'Pagos puntuales', protocol: 'REST', values: [88, 94, 36, 75, 94, 85] },
+  { id: 'wallet', name: 'Billetera digital', metric: 'Regularidad de transacciones', protocol: 'REST', values: [91, 78, 28, 87, 91, 85] },
+  { id: 'commerce', name: 'Comercio electrónico', metric: 'Compras sin incidencias', protocol: 'REST', values: [74, 89, 20, 82, 93, 82] }
 ];
 const fixtureIds = Object.keys(demoIdentities);
 
