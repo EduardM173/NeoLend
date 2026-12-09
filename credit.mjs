@@ -270,12 +270,12 @@ async function internal(req, path) {
   fail(404, 'Ruta no disponible.');
 }
 
-const files = { '/app.js': 'text/javascript', '/views.js': 'text/javascript', '/styles.css': 'text/css' };
+const files = { '/app.js': 'text/javascript', '/views.js': 'text/javascript', '/styles.css': 'text/css', '/neolend-login-fondo.jpg': 'image/jpeg', '/neolend-logo.png': 'image/png' };
 async function route(req, res, path) {
   const method = req.method;
   if (path.startsWith('/internal/')) return internal(req, path);
   if (method === 'GET' && Object.hasOwn(files, path)) {
-    res.writeHead(200, { 'Content-Type': files[path] + '; charset=utf-8' }).end(readFileSync('web' + path));
+    res.writeHead(200, { 'Content-Type': files[path].startsWith('image/') ? files[path] : files[path] + '; charset=utf-8' }).end(readFileSync('web' + path));
     return;
   }
   if (method === 'GET' && /^\/(?:login|app\/(?:solicitar|creditos|aprender|desembolso\/[a-f0-9-]+)|analista\/solicitudes(?:\/[a-f0-9-]+)?|cobranza\/(?:cartera|prestamos\/[a-f0-9-]+)|inversionistas\/cartera|regulador\/auditoria)?$/.test(path)) {

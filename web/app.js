@@ -1,7 +1,7 @@
 import { createViews } from './views.js';
 
 const root = document.querySelector('#root');
-const brand = '<div class="brand"><svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0F766E"/><path d="M11 29V13l13 14V12m-5 5 6-5 5 4" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>NeoLend</strong><small>Financial Corp.</small></div></div>';
+const brand = '<div class="brand"><img src="/neolend-logo.png" width="156" height="52" alt="NeoLend Financial Corp."></div>';
 const labels = { EN_EVALUACION:'En evaluación', APROBADO:'Aprobado', RECHAZADO:'Rechazado', REVISION_MANUAL:'Revisión manual',
   PENDIENTE_DATOS:'Pendiente de datos', BLOQUEADO_FRAUDE:'Bloqueado', DESEMBOLSADO:'Desembolsado', ACTIVO:'Activo',
   MOROSO:'Moroso', PAGADO:'Pagado' };
@@ -55,14 +55,19 @@ function shell(path,content) {
 }
 function login(register=false) {
   root.innerHTML = '<main class="access"><section class="login-banner">'+brand+
-    '<h1>Crédito digital</h1><p>Solicita un crédito y consulta su evaluación en línea.</p></section>'+
-    '<section class="login-card card"><div class="login-brand">'+brand+'</div><h2>'+
-    (register ? 'Crear cuenta' : 'Iniciar sesión')+'</h2><form id="access-form">'+
-    '<label for="email">Correo electrónico</label><input required id="email" name="email" type="email" autocomplete="email" maxlength="254">'+
-    '<label for="password">Contraseña</label><input required id="password" name="password" type="password" maxlength="128" autocomplete="'+
+    '<div class="login-story"><p class="login-headline">Crédito que abre<br> oportunidades.</p>'+
+    '<p>Una experiencia financiera clara, accesible y transparente.</p>'+
+    '<small>NeoLend Financial Corp. · Entorno académico de prueba</small></div></section>'+
+    '<section class="login-panel"><div class="login-card"><div class="login-brand">'+brand+'</div>'+
+    '<p class="login-kicker">Acceso a NeoLend</p><h1>'+
+    (register ? 'Crear cuenta' : 'Iniciar sesión')+'</h1><p class="login-intro">'+
+    (register ? 'Crea tu cuenta de solicitante.' : 'Ingresa con tu cuenta para continuar.')+'</p><form id="access-form">'+
+    '<label for="email">Correo electrónico</label><input required id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="nombre@ejemplo.com">'+
+    '<label for="password">Contraseña</label><input required id="password" name="password" type="password" maxlength="128" placeholder="Introduce tu contraseña" autocomplete="'+
     (register ? 'new-password" minlength="10' : 'current-password')+'"><p role="status" class="message"></p><button type="submit">'+
-    (register ? 'Crear cuenta' : 'Iniciar sesión')+'</button></form><button class="link switch">'+
-    (register ? 'Volver a iniciar sesión' : 'Crear cuenta de solicitante')+'</button></section></main>';
+    '<span aria-hidden="true">→</span>'+(register ? 'Crear cuenta' : 'Iniciar sesión')+'</button></form><div class="login-switch">'+
+    (register ? '' : '¿No tienes una cuenta? ')+'<button type="button" class="link switch">'+
+    (register ? 'Volver a iniciar sesión' : 'Crear cuenta')+'</button></div></div></section></main>';
   document.querySelector('.switch').onclick = () => login(!register);
   const form = document.querySelector('#access-form');
   form.onsubmit = async event => {
