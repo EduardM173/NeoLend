@@ -343,3 +343,36 @@ progress { width: 100%; accent-color: var(--teal); }
   .edu-content { margin-top: 12px; gap: 10px; }
   .edu-content .card { padding: 12px; }
 }
+
+/* Analyst inbox (P04) */
+.p04-heading { margin-bottom: 20px; }
+.p04-heading h1 { margin: 0 0 6px; color: var(--navy); }
+.p04-heading p { margin: 0; color: var(--muted); font-size: 13px; }
+.p04-card { padding: 0; overflow: hidden; }
+.p04-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 18px 20px; }
+.p04-bar h2 { margin: 0; font-size: 16px; color: var(--navy); }
+.p04-filter { position: relative; display: inline-flex; align-items: center; margin: 0; font-weight: 500; color: var(--muted); }
+.p04-filter select { appearance: none; width: auto; min-height: 36px; margin: 0; padding: 6px 32px 6px 34px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font-size: 13px; cursor: pointer; }
+.p04-filter select:hover { border-color: #94a3b8; }
+.p04-funnel { position: absolute; left: 11px; pointer-events: none; color: #64748b; }
+.p04-chevron { position: absolute; right: 10px; pointer-events: none; color: #64748b; }
+.p04-table th { background: #f8fafc; border-top: 1px solid var(--line); padding: 11px 16px; font-size: 12px; font-weight: 600; color: #64748b; height: auto; }
+.p04-table td { padding: 14px 16px; color: #334155; height: auto; }
+.p04-table tbody tr:hover { background: #f8fafc; }
+.p04-table th:first-child, .p04-table td:first-child { padding-left: 20px; }
+.p04-table th:last-child, .p04-table td:last-child { padding-right: 20px; }
+.p04-id, .p04-num, .p04-date { font-variant-numeric: tabular-nums; }
+.p04-name { font-weight: 600; color: var(--navy); }
+.p04-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; color: #1d4ed8; background: #eff6ff; }
+.p04-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.p04-state-REVISION_MANUAL, .p04-state-PENDIENTE_DATOS { color: #b45309; background: #fef3c7; }
+.p04-state-APROBADO, .p04-state-DESEMBOLSADO, .p04-state-ACTIVO, .p04-state-PAGADO { color: #15803d; background: #dcfce7; }
+.p04-state-BLOQUEADO_FRAUDE, .p04-state-RECHAZADO, .p04-state-MOROSO { color: #b91c1c; background: #fee2e2; }
+.p04-action { color: var(--teal); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.p04-action:hover { text-decoration: underline; }
+.p04-empty { margin: 0; padding: 24px 20px; color: var(--muted); border-top: 1px solid var(--line); }
+.p04-footer { padding: 12px 20px; border-top: 1px solid var(--line); font-size: 12px; color: #64748b; }
+@media(max-width: 560px) {
+  .p04-bar { padding: 14px 16px; }
+  .p04-filter, .p04-filter select { width: 100%; }
+}
