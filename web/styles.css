@@ -387,3 +387,41 @@ progress { width: 100%; accent-color: var(--teal); }
 }
 .retry-note strong { display: block; }
 .retry-note p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+
+/* HU-05 · Espaciado, tipografia y tactil */
+.disbursement-title h1 { font-size: clamp(26px, 3vw, 32px); }
+.disbursement-form .helper { font-size: 14px; }
+.disbursement-form legend { margin-bottom: 2px; }
+.confirm-bar button { min-height: 48px; padding-inline: 22px; }
+.bottom a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.15;
+}
+@media (max-width: 960px) {
+  .channel-grid { grid-template-columns: minmax(0, 1fr); }
+  .channel-card { min-height: 64px; }
+}
+@media (max-width: 720px) {
+  .disbursement-head { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .amount-card { padding: 16px 18px; }
+  .amount { font-size: 30px; }
+  .disbursement-title .lead { font-size: 15px; }
+  .channel-card { padding: 12px 14px; }
+  .destination:not(:empty) { padding: 14px; }
+  .confirm-bar { align-items: stretch; }
+  .confirm-bar button { width: 100%; }
+  .confirm-hint { text-align: center; }
+  .sandbox-note { flex-direction: column; gap: 8px; }
+  .ticket { font-size: 15px; }
+}
+@media (max-width: 420px) {
+  .amount { font-size: 26px; }
+  .channel-icon { width: 36px; height: 36px; }
+  .workspace > main { padding-inline: 12px; }
+  .card { padding: 14px; }
+}
