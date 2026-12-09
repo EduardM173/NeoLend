@@ -103,11 +103,39 @@
 .login-switch .switch { margin-top: 0; text-decoration: none; }
 .login-switch .switch:hover { text-decoration: underline; }
 @media (max-width: 720px) {
-  .access { grid-template-columns: minmax(0, 1fr); }
-  .access .login-banner { display: none; }
-  .login-panel { padding: 40px 24px; }
-  .login-card h1 { font-size: 28px; }
-  .login-brand { margin-bottom: 28px; }
+  .access {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    background: #e8eef4;
+  }
+  .access .login-banner {
+    display: flex;
+    min-height: clamp(318px, 94vw, 480px);
+    padding: 19px 24px 50px;
+    background-image: linear-gradient(180deg, #0b334437 0%, transparent 32%, #092b4380 60%, #0b2c45 96%), url('/neolend-login-fondo.jpg');
+    background-position: center, center 57%;
+  }
+  .login-banner .brand { margin: 0; }
+  .login-banner .brand img { width: clamp(116px, 34vw, 164px); }
+  .login-story .login-headline { font-size: clamp(25px, 7.3vw, 41px); margin-bottom: 7px; }
+  .login-story p:not(.login-headline) { max-width: 330px; margin-bottom: 0; font-size: 14px; line-height: 1.45; }
+  .login-story small, .access .login-brand { display: none; }
+  .login-panel {
+    position: relative;
+    align-items: start;
+    margin-top: -24px;
+    padding: 28px clamp(22px, 7vw, 44px) max(28px, env(safe-area-inset-bottom));
+    border: 1px solid var(--line);
+    border-radius: 30px;
+    background: #fdfdfd;
+  }
+  .login-card h1 { font-size: clamp(28px, 7.5vw, 37px); margin-bottom: 8px; }
+  .login-card .login-kicker { margin-bottom: 12px; }
+  .login-card .login-intro { margin-bottom: 24px; }
+  .login-card input { font-size: 16px; min-height: 46px; }
+  .login-card button[type=submit] { min-height: 46px; }
+  .login-switch { margin-top: 24px; padding-top: 12px; }
+  .login-switch .switch { padding-inline: 4px; }
 }
 @media(max-width:720px){.layout,.request-grid,.evaluation-grid,.access{grid-template-columns:minmax(0,1fr)}.sidebar,.login-banner,.top>span{display:none}.top{background:var(--navy);color:white;padding:0 16px}.top .brand,.mobile-logout,.login-brand{display:flex}.workspace>main{padding:16px 16px 86px}.bottom{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:8px;background:#fff;border-top:1px solid var(--line);padding:6px 8px max(6px,env(safe-area-inset-bottom));z-index:1}.bottom a{color:var(--navy);text-align:center;flex:1;max-width:180px}.bottom a[aria-current]{background:#e6f6f3;color:var(--teal)}.card{padding:16px}.login-brand{margin-bottom:24px}.facts{gap:16px}.table-card{padding:4px 8px}}
 .option-grid {
