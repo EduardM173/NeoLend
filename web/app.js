@@ -18,8 +18,15 @@ const navigation = {
   solicitante: { profile:'Solicitante', top:'Crédito digital', area:'app', links:[['/app/solicitar','Solicitar'],['/app/creditos','Créditos'],['/app/aprender','Aprender']] },
   analista: { profile:'Analista de riesgo', top:'Análisis de crédito', area:'analista', links:[['/analista/solicitudes','Solicitudes']] },
   gestor: { profile:'Gestor de cobranza', top:'Cobranza', area:'cobranza', links:[['/cobranza/cartera','Cartera']] },
-  inversionista: { profile:'Inversionista', top:'Inversiones', area:'inversionistas', links:[['/inversionistas/cartera','Mi fondo']] },
+  inversionista: { profile:'Inversionista', top:'Cartera del fondo', area:'inversionistas', links:[['/inversionistas/cartera','Cartera del fondo']] },
   regulador: { profile:'Regulador', top:'Cumplimiento', area:'regulador', links:[['/regulador/auditoria','Auditoría']] }
+};
+const sidebarIdentity = {
+  solicitante: ['SC','Créditos','＋'],
+  analista: ['AR','Análisis de riesgo','☷'],
+  gestor: ['GC','Cobranza','▣'],
+  inversionista: ['IF','Inversión','⌁'],
+  regulador: ['RE','Cumplimiento','✓']
 };
 async function api(path,data,key) {
   const headers = data ? {'Content-Type':'application/json'} : {};
@@ -35,19 +42,23 @@ function go(path,replace=false) {
   if (location.pathname+location.search !== path) history[replace ? 'replaceState' : 'pushState'](null,'',path);
   render();
 }
-function links(path) {
+function links(path, icon = '') {
   return navigation[user.role].links.map(([href,label]) => '<a href="'+href+'" data-route'+
     (path.startsWith(href) || href==='/app/creditos'&&path.startsWith('/app/desembolso/') ||
-    href==='/cobranza/cartera'&&path.startsWith('/cobranza/prestamos/') ? ' aria-current="page"' : '')+'>'+label+'</a>').join('');
+    href==='/cobranza/cartera'&&path.startsWith('/cobranza/prestamos/') ? ' aria-current="page"' : '')+'>'+
+    (icon ? '<span class="sidebar-icon" aria-hidden="true">'+icon+'</span>' : '')+label+'</a>').join('');
 }
 function shell(path,content) {
   const nav = links(path);
   const role = navigation[user.role];
-  root.innerHTML = '<div class="layout"><aside class="sidebar">'+brand+'<nav aria-label="Menú principal">'+nav+
-    '</nav><div class="profile"><strong>'+role.profile+'</strong><small>'+
-    esc(user.email)+'</small><button class="neutral" id="logout">Cerrar sesión</button></div></aside>'+
+  const [initials, section, icon] = sidebarIdentity[user.role];
+  const avatar = '<span class="profile-avatar" aria-hidden="true">'+initials+'</span>';
+  root.innerHTML = '<div class="layout"><aside class="sidebar">'+brand+'<nav aria-label="Menú principal"><span class="sidebar-section">'+section+'</span>'+links(path,icon)+
+    '</nav><div class="profile"><div class="profile-summary">'+avatar+'<div><strong>'+role.profile+'</strong><small>'+
+    esc(user.email)+'</small></div></div><button class="neutral" id="logout"><span aria-hidden="true">↪</span> Cerrar sesión</button></div></aside>'+
     '<div class="workspace"><header class="top">'+brand+'<span>'+role.top+
-    '</span><button class="neutral mobile-logout" id="mobile-logout">Salir</button></header><main tabindex="-1">'+content+
+    '</span>'+(user.role==='inversionista'?'<div class="fund-top-note"><small>Entorno de prueba</small><b aria-hidden="true">IF</b></div>':'')+
+    '<div class="mobile-profile">'+avatar+'<button class="neutral mobile-logout" id="mobile-logout">Salir</button></div></header><main tabindex="-1">'+content+
     '</main><nav class="bottom" aria-label="Menú móvil">'+nav+'</nav></div></div>';
   for (const button of [document.querySelector('#logout'),document.querySelector('#mobile-logout')]) {
     button.onclick = async () => { try { await api('/logout',{}); user = null; go('/login'); } catch (error) { button.textContent = error.message; } };
@@ -92,7 +103,8 @@ function request(path) {
     '<button type="submit">Solicitar crédito</button></form></section><section class="card demo"><h2>Documentos demo</h2>'+
     '<ul><li><a href="/demo/ALBA-450.txt">Alba Vargas</a></li><li><a href="/demo/DIEGO-750.txt">Diego Rojas</a></li>'+
     '<li><a href="/demo/LUCIA-BAJO.txt">Lucía Flores</a></li><li><a href="/demo/MATEO-SIN-BURO.txt">Mateo Salas</a></li>'+
-    '<li><a href="/demo/INES-FRAUDE.txt">Inés Vega</a></li></ul></section></div>');
+    '<li><a href="/demo/INES-FRAUDE.txt">Inés Vega</a></li>'+
+    (user.email==='aprendiz@neolend.demo'?'<li><a href="/demo/NORA-EDU.txt">Nora Méndez</a></li>':'')+'</ul></section></div>');
   const form = document.querySelector('#request-form');
   const documentInput = form.querySelector('#document');
   const fileName = form.querySelector('#file-name');
@@ -183,37 +195,49 @@ function analyst(path,items) {
 }
 function detail(path,item) {
   const evaluation = item.evaluation;
-  const metrics = evaluation?.sources.map(source => {
+  const signed = value => Number.isFinite(value) ? new Intl.NumberFormat('es-BO',{signDisplay:'exceptZero',maximumFractionDigits:3}).format(value) : '—';
+  const metrics = (evaluation?.sources || []).slice().sort((a,b)=>(b.contribution ?? -Infinity)-(a.contribution ?? -Infinity)).map(source => {
     const c = source.contribution;
-    const magnitude = Math.min(48,Math.abs(c ?? 0)*52);
-    return '<div class="shap-row"><span>'+esc(source.name)+'</span><div class="axis"><i class="'+(c < 0 ? 'negative' : '')+
-      '" style="width:'+magnitude+'%;left:'+(c < 0 ? 50-magnitude : 50)+'%"></i></div><strong>'+
-      (c == null ? '—' : (c >= 0 ? '+' : '')+c.toFixed(3))+'</strong></div>';
-  }).join('') || '';
-  const sources = evaluation?.sources.map(source => {
-    const status = sourceStatuses[source.status] || 'Sin datos';
-    const value = source.value == null ? '' : ' · '+source.value+'%';
-    const protocol = source.protocol ? ' · '+esc(source.protocol) : '';
-    const observed = source.observedAt ? ' · Consulta '+date.format(new Date(source.observedAt)) : '';
-    const validity = source.validUntil ? '<small>Vigente hasta '+date.format(new Date(source.validUntil))+'</small>' : '';
-    return '<li><strong>'+esc(source.name)+'</strong><span>'+esc(source.metric)+value+' · '+esc(status)+
-      '</span><small>'+esc(source.provider)+protocol+observed+'</small>'+validity+'</li>';
-  }).join('') || '';
-  shell(path,'<a class="back" href="/analista/solicitudes" data-route>← Solicitudes</a><div class="heading"><h1>Solicitud '+
-    tag(item.id)+'</h1>'+pill(item.state)+'</div><section class="card evaluation-head"><h2>'+esc(item.identity)+'</h2>'+record(item)+'</section>'+
-    '<div class="evaluation-grid"><div><section class="card"><h2>Contribuciones SHAP</h2>'+
-    (metrics ? '<p class="muted">Log-odds · base '+evaluation.base.toFixed(3)+' · modelo '+esc(evaluation.version)+'</p>'+metrics+
-      (evaluation.benefit?.points?'<p>Bonificación educativa aplicada: +'+evaluation.benefit.points+' puntos.</p>':'') :
-      '<p>Scoring no disponible.</p>')+'</section><section class="card"><h2>Fuentes de evaluación</h2>'+
-    (sources ? '<ul class="sources">'+sources+'</ul>' : '<p>Sin evidencia de fuentes.</p>')+'</section></div>'+
-    '<div><section class="card"><h2>Documento de identidad</h2><p>Identidad demo · Bolivia</p><small>Huella SHA-256</small>'+
-    '<code>'+esc(item.documentHash)+'</code>'+
-    (evaluation?.fraud ? '<h3>Detección de fraude</h3><p>'+ (evaluation.fraud.matched?'Coincidencia con patrón académico.':'Sin coincidencia con patrones académicos.')+'</p>' : '')+
-    '</section><section class="card"><h2>Decisión</h2><p>'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
-    (item.state === 'REVISION_MANUAL' && evaluation?.score != null ?
-      '<form id="decision"><label for="reason">Motivo de la decisión</label><textarea id="reason" required minlength="3" maxlength="500" rows="3"></textarea>'+
+    const width = Math.min(50, Math.abs(c ?? 0)*30);
+    return '<div class="shap-row"><span>'+esc(source.name)+'</span><div class="p05-axis" aria-hidden="true"><i class="'+
+      (c < 0 ? 'negative' : '')+'" style="width:'+width+'%;left:'+(c < 0 ? 50-width : 50)+'%"></i></div><strong class="'+
+      (c < 0 ? 'p05-negative' : 'p05-score')+'">'+signed(c)+'</strong></div>';
+  }).join('');
+  const rows = (evaluation?.sources || []).map(source => {
+    const available = source.status === 'DISPONIBLE';
+    const label = available && /sandbox|demo|prueba|académico/i.test(source.provider || '') ? 'Prueba' :
+      (sourceStatuses[source.status] || 'Sin datos');
+    const observed = source.observedAt ? date.format(new Date(source.observedAt)) : '—';
+    return '<tr><td>'+esc(source.name)+'</td><td>'+ (Number.isFinite(source.feature) ? source.feature.toFixed(2) : '—')+
+      '</td><td><span class="p05-badge '+(available?'p05-good':'p05-pending')+'">'+esc(label)+'</span></td>'+
+      '<td title="'+esc([source.provider,source.protocol,source.validUntil && 'Vigente hasta '+date.format(new Date(source.validUntil))].filter(Boolean).join(' · '))+'">'+esc(observed)+'</td></tr>';
+  }).join('');
+  const manual = item.state === 'REVISION_MANUAL' && evaluation?.score != null && !evaluation.fraud?.matched;
+  const stat = (label,value,note,modifier='') => '<section class="card p05-stat"><span>'+label+'</span><strong class="'+modifier+
+    '">'+value+'</strong><small>'+note+'</small></section>';
+  const risk = evaluation?.risk ? 'Riesgo '+esc(evaluation.risk.toLowerCase()) : 'Riesgo sin determinar';
+  const model = evaluation?.version ? ' · Modelo '+esc(evaluation.version) : '';
+  const fraud = evaluation?.fraud;
+  shell(path,'<div class="p05"><div class="heading p05-heading"><div><h1>Evaluación crediticia</h1><p><a href="/analista/solicitudes" data-route>Solicitud '+tag(item.id)+'</a> · '+date.format(new Date(item.created))+'</p></div>'+pill(item.state)+'</div>'+
+    '<div class="p05-stats">'+stat('Score crediticio',evaluation?.score == null ? '—' : esc(evaluation.score)+' / 850',risk+model,'p05-score')+
+    stat('Monto solicitado',new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(item.cents/100),'USD · '+esc(labels[item.state] || item.state))+
+    stat('Identidad recuperada',esc(item.identity),'Identidad de prueba','p05-identity')+'</div>'+
+    '<div class="evaluation-grid p05-grid"><div><section class="card"><div class="heading"><h2>Explicabilidad del modelo</h2><small>SHAP · log-odds</small></div>'+
+    (metrics?'<p class="p05-desc">Contribución de cada fuente a la elegibilidad</p>'+metrics+
+      '<div class="p05-model"><span>Valor base: '+signed(evaluation.base)+'</span><strong>Salida del modelo: '+signed(evaluation.logOdds)+'</strong></div>'+
+      (evaluation.benefit?.points?'<p class="p05-desc">Bonificación educativa: +'+evaluation.benefit.points+' puntos.</p>':''):
+      '<p>'+(fraud?.matched?'Evaluación detenida por coincidencia de fraude.':'Scoring no disponible.')+'</p>')+
+    '</section><section class="card p05-sources"><h2>Fuentes de información</h2>'+
+    (rows?'<div class="table-scroll" tabindex="0" aria-label="Fuentes de información"><table><thead><tr><th scope="col">Fuente</th><th scope="col">Valor normalizado</th><th scope="col">Estado</th><th scope="col">Consulta</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>Sin evidencia de fuentes.</p>')+
+    '</section></div><div><section class="card"><h2>Evidencia de identidad</h2><div class="p05-document"><span aria-hidden="true">▤</span><div><strong>Documento de identidad</strong><small>Archivo de prueba</small></div></div>'+
+    '<dl class="p05-document-data"><div><dt>Identidad</dt><dd>'+esc(item.identity)+'</dd></div><div><dt>País emisor</dt><dd>Bolivia (demo)</dd></div></dl>'+
+    '<h3>Detección de fraude</h3><span class="p05-badge '+(fraud?(fraud.matched?'p05-danger':'p05-good'):'p05-pending')+'">'+
+    (fraud?(fraud.matched?'Coincidencia detectada':'Sin coincidencia'):'Sin resultado registrado')+'</span>'+
+    '<p class="p05-desc p05-fraud-note">'+(fraud?'Comparación local con patrones sintéticos.':'Este expediente no tiene evidencia de fraude registrada.')+'</p>'+
+    '</section><section class="card"><h2>'+(manual?'Decisión manual':'Decisión registrada')+'</h2><p class="p05-desc">'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
+    (manual?'<form id="decision"><label for="reason">Motivo de la decisión</label><textarea id="reason" required minlength="3" maxlength="500" rows="2" placeholder="Escribe la justificación..."></textarea>'+
       '<p class="message" role="status"></p><div class="actions"><button class="secondary" value="RECHAZADO">Rechazar</button>'+
-      '<button value="APROBADO">Aprobar</button></div></form>' : '')+'</section></div></div>');
+      '<button value="APROBADO">Aprobar</button></div></form>':'')+'</section></div></div></div>');
   const form = document.querySelector('#decision');
   if (form) form.onsubmit = async event => {
     event.preventDefault();
@@ -236,6 +260,7 @@ async function render() {
     go(home(),true);
     return;
   }
+  if (user.role === 'gestor' && /^\/cobranza\/prestamos\/?$/.test(path)) { go('/cobranza/cartera',true); return; }
   if (path === '/app/solicitar') { request(path); return; }
   shell(path,'<p role="status">Cargando solicitudes…</p>');
   try {

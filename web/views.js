@@ -155,15 +155,26 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
     },'¿Confirmas el desembolso con el destino de prueba indicado?','Enviando desembolso…');
   }
 
+  const collectionMoney = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+  const dollars = value => collectionMoney.format(value/100);
+  const collectionBadge = (label,tone) => '<span class="p05-badge p05-'+tone+'">● '+label+'</span>';
+  const loanStatus = status => status==='MOROSO' ? collectionBadge('Moroso','danger') :
+    collectionBadge(status==='PAGADO'?'Pagado':'Activo','good');
+  const collectionStat = (label,value,note,tone='') => '<section class="card p05-stat"><span>'+label+'</span><strong class="'+tone+'">'+value+'</strong><small>'+note+'</small></section>';
   function collections(path, loans) {
-    const summaries = loans.reduce((result,loan)=>({
-      balance:result.balance+loan.balance,overdue:result.overdue+loan.overdue
-    }),{balance:0,overdue:0});
-    const rows=loans.map(loan=>[tag(loan.id),esc(loan.identity),usd(loan.balance),loan.next?short(loan.next.due):'—',
-      pill(loan.status),'<a href="/cobranza/prestamos/'+esc(loan.id)+'" data-route>Ver préstamo</a>']);
-    shell(path,'<h1>Cartera de cobranza</h1><section class="card evaluation-head"><dl class="facts">'+
-      cell('Saldo pendiente',usd(summaries.balance))+cell('Saldo vencido',usd(summaries.overdue))+cell('Préstamos',String(loans.length))+
-      '</dl></section><section class="card table-card">'+table(['Préstamo','Solicitante','Saldo','Vencimiento','Estado','Detalle'],rows)+'</section>');
+    const balance = loans.reduce((sum,loan)=>sum+loan.balance,0);
+    const overdue = loans.reduce((sum,loan)=>sum+loan.overdue,0);
+    const late = loans.filter(loan=>loan.status==='MOROSO').length;
+    const rows = loans.map(loan=>[esc(loan.identity),dollars(loan.balance),
+      loan.next?dollars(loan.next.principalCents+loan.next.interestCents):'—',
+      loan.next?short(loan.next.due):'—',loanStatus(loan.status),
+      '<a href="/cobranza/prestamos/'+esc(loan.id)+'" data-route>Ver préstamo <span aria-hidden="true">→</span></a>']);
+    shell(path,'<div class="p05 collection-view"><div class="heading p05-heading"><div><h1>Cartera y cobranza</h1><p>Seguimiento de préstamos y obligaciones de pago.</p></div></div>'+
+      '<div class="p05-stats">'+collectionStat('Saldo pendiente',dollars(balance),loans.length+' préstamos · USD')+
+      collectionStat('Saldo vencido',dollars(overdue),late+' préstamos en mora','p05-negative')+
+      collectionStat('Morosidad',balance?(100*overdue/balance).toFixed(2)+' %':'N/D','Saldo vencido / saldo pendiente','collection-rate')+
+      '</div><section class="card p05-sources"><h2>Préstamos</h2>'+
+      table(['Solicitante','Saldo pendiente','Cuota','Vencimiento','Estado','Acción'],rows)+'</section></div>');
   }
 
   function loanDetail(path, loan) {
@@ -172,50 +183,109 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
       ['arrangement','Acuerdo de pago',amount('amount','Importe comprometido (USD)')+field('date','Fecha comprometida','date')],
       ['restructure','Reestructurar','<p class="muted">Se conserva el cronograma anterior. El nuevo plan incorpora capital pendiente e interés vencido.</p>'+
         '<label>Número de cuotas<input name="term" type="number" min="1" max="36" step="1" required></label>'],
-      ['bureau','Reporte al buró','<p class="muted">Genera el reporte para el proveedor académico.</p>']
+      ['bureau','Generar reporte','<p class="muted">Genera el reporte para el proveedor académico.</p>']
     ];
-    const panels=operations.map(([id,label,fields])=>'<details class="operation"><summary>'+label+'</summary><form id="'+id+'">'+
-      fields+status()+'<button>'+label+'</button></form></details>').join('');
-    const payments=loan.payments.map(row=>[short(row.date),esc(row.reference),usd(row.cents)]);
-    const agreements=loan.arrangements.map(row=>[short(row.date),usd(row.amount)]);
-    const restructurings=loan.restructurings.map(row=>[date.format(new Date(row.created)),String(row.term),usd(row.principal)]);
-    const notices=loan.notifications.map(row=>[esc(row.channel),short(row.reminder_day),row.status==='REGISTRADO_EN_SANDBOX'?'Registrado en sandbox':'Pendiente']);
+    const panel = ([id,label,fields])=>'<details class="collection-operation '+id+'"><summary>'+label+'</summary><form id="'+id+'">'+
+      fields+status()+'<button>'+label+'</button></form></details>';
+    const payments = loan.payments.map(row=>'<li><div><strong>'+short(row.date)+'</strong><small>Referencia '+esc(row.reference)+'</small></div><strong>'+dollars(row.cents)+'</strong></li>').join('');
+    const agreements = loan.arrangements.map(row=>[short(row.date),usd(row.amount)]);
+    const restructurings = loan.restructurings.map(row=>[date.format(new Date(row.created)),String(row.term),usd(row.principal)]);
+    const notices = loan.notifications.map(row=>'<li><div><strong>'+esc(row.channel)+'</strong><small>'+short(row.reminder_day)+' · Proveedor de prueba</small></div>'+
+      (row.status==='REGISTRADO_EN_SANDBOX'?collectionBadge('Registrado','good'):collectionBadge('Pendiente','pending'))+'</li>').join('');
     const reports=loan.bureauReports.map(row=>[esc(row.period),usd(row.overdue),esc(row.provider)]);
-    shell(path,back('/cobranza/cartera','Cartera')+'<div class="heading"><h1>Préstamo '+tag(loan.id)+'</h1>'+pill(loan.status)+
-      '</div><section class="card evaluation-head"><h2>'+esc(loan.identity)+'</h2>'+loanSummary(loan)+'</section>'+
-      '<div class="evaluation-grid"><div><section class="card"><h2>Cronograma vigente</h2>'+installments(loan)+'</section>'+
-      '<section class="card"><h2>Pagos</h2>'+table(['Fecha','Referencia','Importe'],payments)+'</section>'+
-      '<section class="card"><h2>Historial de gestión</h2><h3>Acuerdos</h3>'+table(['Fecha','Importe'],agreements)+
-      '<h3>Reestructuraciones</h3>'+table(['Fecha','Cuotas','Base del nuevo plan'],restructurings)+'</section></div>'+
-      '<div><section class="card"><h2>Gestión del préstamo</h2>'+panels+'</section>'+
-      '<section class="card"><h2>Recordatorios</h2>'+table(['Canal','Fecha','Estado'],notices)+'</section>'+
-      '<section class="card"><h2>Reportes al buró</h2>'+table(['Período','Vencido','Proveedor'],reports)+'</section></div></div>');
+    const now=today();
+    const schedule=loan.installments.map(row=>{
+      const total=row.principalCents+row.interestCents;
+      const paid=row.paidPrincipal+row.paidInterest;
+      const label=paid>=total?collectionBadge('Pagada','good'):row.due<now?collectionBadge('Vencida','danger'):collectionBadge('Pendiente','pending');
+      return [String(row.position),short(row.due),dollars(total),dollars(paid),label];
+    });
+    const unpaid = row => row.principalCents+row.interestCents>row.paidPrincipal+row.paidInterest;
+    const upcoming=loan.installments.find(row=>row.due>=now&&unpaid(row));
+    const overdue=loan.installments.find(row=>row.due<now&&unpaid(row));
+    shell(path,'<div class="p05 collection-view"><div class="heading p05-heading"><div><h1>Detalle del préstamo</h1><p><a href="/cobranza/cartera" data-route>Cartera</a> / '+esc(loan.identity)+'</p></div>'+loanStatus(loan.status)+'</div>'+
+      '<div class="p05-stats">'+collectionStat('Saldo pendiente',dollars(loan.balance),'USD · Obligaciones pendientes')+
+      collectionStat('Saldo vencido',dollars(loan.overdue),overdue?'Cuota vencida · '+short(overdue.due):'Sin cuotas vencidas','p05-negative')+
+      collectionStat('Próximo vencimiento',upcoming?short(upcoming.due):'—',upcoming?'Cuota programada':'Sin cuotas programadas')+'</div>'+
+      '<div class="evaluation-grid p05-grid"><div><section class="card p05-sources"><h2>Cronograma y pagos</h2>'+table(['Cuota','Vencimiento','Importe','Pagado','Estado'],schedule)+'</section>'+
+      '<section class="card"><h2>Historial de pagos</h2>'+(payments?'<ul class="collection-log">'+payments+'</ul>':'<p class="muted">Sin pagos registrados.</p>')+'</section>'+
+      (agreements.length||restructurings.length?'<section class="card"><h2>Historial de gestión</h2>'+
+        (agreements.length?'<h3>Acuerdos</h3>'+table(['Fecha','Importe'],agreements):'')+
+        (restructurings.length?'<h3>Reestructuraciones</h3>'+table(['Fecha','Cuotas','Base del nuevo plan'],restructurings):'')+'</section>':'')+'</div>'+
+      '<div><section class="card"><h2>Gestión de cobranza</h2>'+operations.slice(0,3).map(panel).join('')+'</section>'+
+      '<section class="card"><h2>Recordatorios automáticos</h2>'+(notices?'<ul class="collection-log">'+notices+'</ul>':'<p class="muted">Sin recordatorios registrados.</p>')+
+      '<div class="collection-report"><h3>Reporte al buró</h3>'+(reports.length?table(['Período','Vencido','Proveedor'],reports):'')+panel(operations[3])+'</div></section></div></div></div>');
     operations.forEach(([id,label])=>submit(document.querySelector('#'+id),async(data,key)=>{
       const updated=await api('/portfolio/collections/'+loan.id+'/'+id,data,key);
       loanDetail(path,updated);
       document.querySelector('#'+id).closest('details').open=true;
-      const notice = document.querySelector('#'+id+' [role=status]');
+      const notice=document.querySelector('#'+id+' [role=status]');
       notice.classList.add('positive');
       notice.textContent='Operación registrada.';
     },'¿Confirmas '+label.toLowerCase()+' en el entorno académico?'));
   }
 
+  function fundChart(projection, overdue) {
+    const month = new Intl.DateTimeFormat('es-BO',{month:'short',year:'numeric',timeZone:'UTC'});
+    const periods = new Map();
+    if (overdue) periods.set('Vencido',overdue);
+    for (const row of projection) {
+      const value = row.amount - (row.date===today()?overdue:0);
+      const label = month.format(new Date(row.date));
+      if (value > 0) periods.set(label,(periods.get(label)||0)+value);
+    }
+    if (!periods.size) return '<p class="muted">Sin cuotas pendientes.</p>';
+    const points = [...periods];
+    const width = Math.max(960, points.length*95+100);
+    const maximum = Math.max(...periods.values());
+    const unit = 10 ** Math.floor(Math.log10(maximum/3));
+    const step = Math.ceil(maximum/(3*unit))*unit;
+    const top = step*3;
+    const marks = points.map(([label,value],i)=>{
+      const x = 94+i*(width-136)/Math.max(1,points.length-1);
+      return {label,value,x,y:148-122*value/top};
+    });
+    const line = marks.map(p=>p.x+','+p.y).join(' ');
+    const grid = [0,1,2,3].map(i=>{
+      const y=148-i*122/3;
+      return '<path d="M72 '+y+' H'+(width-15)+'" class="fund-gridline"/><text x="7" y="'+(y+4)+'">'+dollars(i*step).replace(/\.00$/,'')+'</text>';
+    }).join('');
+    const labels = marks.map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="3.5" class="fund-point"><title>'+esc(p.label)+': '+dollars(p.value)+
+      '</title></circle><text text-anchor="middle" x="'+p.x+'" y="'+(p.y-10)+'" class="fund-value">'+dollars(p.value).replace(/\.00$/,'')+
+      '</text><text text-anchor="middle" x="'+p.x+'" y="169">'+esc(p.label)+'</text>').join('');
+    const alternative = marks.map(p=>p.label+': '+dollars(p.value)).join('; ');
+    return '<div class="fund-plot" tabindex="0" aria-label="Flujo de caja proyectado"><svg viewBox="0 0 '+width+' 180" role="img" aria-label="'+esc(alternative)+'">'+grid+
+      '<polygon class="fund-area" points="'+marks[0].x+',148 '+line+' '+marks.at(-1).x+',148"/>'+
+      '<polyline class="fund-line" points="'+line+'"/>'+labels+'</svg></div>';
+  }
+
   function fundMarkup(info) {
-    const max=Math.max(1,...info.projection.map(row=>row.amount));
-    const chart=info.projection.map(row=>'<div class="cash-row"><span>'+short(row.date)+'</span><div class="cash-track"><span style="width:'+
-      (100*row.amount/max).toFixed(2)+'%"></span></div><strong>'+usd(row.amount)+'</strong></div>').join('');
-    const segments=info.segments.map(row=>[esc(row.risk),usd(row.balance),usd(row.overdue),
-      row.balance?((100*row.overdue/row.balance).toFixed(1)+' %'):'N/D']);
-    return '<p class="muted">'+esc(info.fund.name)+' · '+date.format(new Date(info.updated))+
-      '</p><section class="card evaluation-head"><dl class="facts">'+cell('TIR anualizada',info.irr==null?'N/D':(100*info.irr).toFixed(2)+' %')+
-      cell('Exposición total',usd(info.balance))+'</dl><p class="muted">TIR calculada con desembolsos y cobros registrados.</p></section>'+
-      '<section class="card evaluation-head"><h2>Flujo de caja proyectado</h2>'+(chart||'<p>Sin cuotas pendientes.</p>')+
-      '</section><section class="card"><h2>Morosidad y exposición por segmento de riesgo</h2>'+
-      table(['Riesgo','Exposición','Saldo vencido','Morosidad'],segments)+'</section>';
+    const overdue = info.segments.reduce((sum,row)=>sum+row.overdue,0);
+    const percentage=(part,total)=>total?100*part/total:0;
+    const rate=(part,total)=>percentage(part,total).toFixed(2)+' %';
+    const segments = [['Bajo','low'],['Medio','medium'],['Alto','high']].map(([name,tone])=>{
+      const data=info.segments.find(row=>row.risk===name);
+      return {name,tone,balance:data?.balance||0,overdue:data?.overdue||0};
+    });
+    const arrears=segments.map(row=>'<li><div><strong>Riesgo '+row.name.toLowerCase()+'</strong><span>'+
+      (row.balance?rate(row.overdue,row.balance):'N/D')+' · '+dollars(row.overdue)+' / '+dollars(row.balance)+
+      '</span></div><div class="fund-track"><i class="'+row.tone+'" style="width:'+percentage(row.overdue,row.balance)+'%"></i></div></li>').join('');
+    const stack=segments.map(row=>'<i class="'+row.tone+'" style="width:'+percentage(row.balance,info.balance)+'%"></i>').join('');
+    const exposure=segments.map(row=>'<li><div><span><i class="'+row.tone+'"></i>'+row.name+'</span><strong>'+dollars(row.balance)+
+      ' · '+rate(row.balance,info.balance)+'</strong></div></li>').join('');
+    return '<div class="p05 fund-view"><div class="heading p05-heading"><div><h1>Cartera del fondo</h1><p>'+esc(info.fund.name)+' · Actualizado: '+
+      date.format(new Date(info.updated))+'</p></div><small class="fund-demo">◷ Datos de prueba</small></div><div class="p05-stats">'+
+      collectionStat('TIR anualizada',info.irr==null?'N/D':(100*info.irr).toFixed(2)+' %',info.irr==null?'Sin una TIR válida para los flujos históricos':'Calculada con flujos registrados')+
+      collectionStat('Exposición total',dollars(info.balance),'Saldo pendiente · USD','p05-score')+
+      collectionStat('Morosidad total',info.balance?rate(overdue,info.balance):'N/D',dollars(overdue)+' de saldo vencido','collection-rate')+
+      '</div><section class="card fund-chart"><div class="heading"><h2>Flujo de caja proyectado</h2><small>Cuotas pendientes · USD</small></div>'+
+      fundChart(info.projection,overdue)+'</section><div class="fund-lower"><section class="card"><h2>Morosidad por segmento</h2><ul class="fund-list">'+
+      arrears+'</ul></section><section class="card"><h2>Exposición al riesgo</h2><div class="fund-track fund-stack" aria-hidden="true">'+stack+
+      '</div><ul class="fund-list fund-legend">'+exposure+'</ul></section></div></div>';
   }
 
   function investor(path, info, guard) {
-    shell(path,'<h1>Cartera de inversiones</h1><div id="fund-metrics">'+fundMarkup(info)+'</div>');
+    shell(path,'<div id="fund-metrics">'+fundMarkup(info)+'</div>');
     const content = document.querySelector('#fund-metrics');
     async function refresh() {
       if (!guard()) return;
@@ -233,18 +303,26 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
 
   function education(path, course) {
     const count=course.activities.filter(item=>item.completed).length;
+    const total=course.activities.length;
     const selected=new URLSearchParams(location.search).get('actividad');
     const active=course.activities.find(item=>item.id===selected) || course.activities.find(item=>!item.completed) || course.activities[0];
-    const links=course.activities.map(item=>'<a class="credit-row" href="/app/aprender?actividad='+esc(item.id)+'" data-route>'+
-      esc(item.title)+'<span class="pill">'+(item.completed?'Completada':'Pendiente')+'</span></a>').join('');
-    shell(path,'<h1>Aprender</h1><section class="card evaluation-head"><h2>'+esc(course.title)+'</h2><dl class="facts">'+
-      cell('Progreso',count+' / '+course.activities.length)+cell('Puntos',String(course.benefit.points))+
-      cell('Bonificación de tasa',course.benefit.discount?String(course.benefit.discount/100)+' p. p.':'—')+'</dl>'+
-      '<progress max="'+course.activities.length+'" value="'+count+'" aria-label="Progreso del curso"></progress></section>'+
-      '<div class="request-grid"><section class="card"><h2>Actividades</h2>'+links+'</section><section class="card"><h2>'+
-      esc(active?.title)+'</h2><p>'+esc(active?.content)+'</p>'+(!course.linked?'<p>Vincula tu documento mediante una solicitud para guardar el progreso.</p>':'')+
-      (course.linked&&!active?.completed?'<form id="complete-activity">'+status()+'<button>Completar actividad</button></form>':
-      course.linked?'<p>Actividad completada.</p>':'')+'</section></div>');
+    const links=course.activities.map(item=>'<li><a href="/app/aprender?actividad='+esc(item.id)+'" data-route'+
+      (item.id===active?.id?' aria-current="true"':'')+'><span class="edu-icon '+(item.completed?'edu-done':'')+
+      '" aria-hidden="true">'+(item.completed?'✓':'▤')+'</span><span><strong>'+esc(item.title)+'</strong><small>'+
+      (item.completed?'Completada':'Pendiente')+'</small></span></a></li>').join('');
+    const earned=course.benefit.points>0;
+    const lesson=active?'<div class="edu-lesson"><h3>'+esc(active.title)+'</h3><p>'+esc(active.content)+'</p>'+
+      (!course.linked?'<p>Vincula tu documento mediante una solicitud para guardar el progreso.</p>':
+      active.completed?'<p class="edu-done">Actividad completada.</p>':'<form id="complete-activity">'+status()+'<button>Completar actividad</button></form>')+'</div>':'';
+    shell(path,'<div class="education-view"><header class="edu-heading"><h1>Educación financiera</h1><p>Aprende y mejora tu perfil crediticio.</p></header>'+
+      '<div class="edu-content"><section class="card edu-progress"><div class="edu-progress-top"><div><span>Tu progreso</span><strong>'+
+      count+' de '+total+'</strong></div><span class="edu-emblem" aria-hidden="true">☆</span></div>'+
+      '<progress max="'+Math.max(1,total)+'" value="'+count+'" aria-label="Progreso del curso"></progress>'+
+      '<small>Actividades completadas · '+course.benefit.points+' puntos otorgados</small></section>'+
+      '<section class="card edu-course"><p class="edu-kicker">Curso seleccionado</p><h2>'+esc(course.title)+'</h2><ul class="edu-activities">'+
+      links+'</ul>'+lesson+'</section><section class="card edu-reward"><h2><span aria-hidden="true">☆</span> '+
+      (earned?'Recompensa obtenida':'Recompensa al completar')+'</h2><div><strong>+'+(earned?course.benefit.points:20)+' puntos de score</strong><strong>−'+
+      (earned?course.benefit.discount/100:1)+' pp en tasa</strong></div><small>En el próximo crédito · Beneficio de prueba</small></section></div></div>');
     const form=document.querySelector('#complete-activity');
     if(form) submit(form,async()=>{
       education(path,await api('/education/activities/'+active.id+'/complete',{}));
