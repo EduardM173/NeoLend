@@ -248,6 +248,7 @@ async function render() {
     go(home(),true);
     return;
   }
+  if (user.role === 'gestor' && /^\/cobranza\/prestamos\/?$/.test(path)) { go('/cobranza/cartera',true); return; }
   if (path === '/app/solicitar') { request(path); return; }
   shell(path,'<p role="status">Cargando solicitudes…</p>');
   try {

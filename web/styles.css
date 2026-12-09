@@ -231,3 +231,15 @@ progress { width: 100%; accent-color: var(--teal); }
   .p05-stat > strong { font-size: 25px; }
   .p05-heading { flex-wrap: wrap; }
 }
+
+.collection-rate { color: #a34a00; }
+.collection-operation + .collection-operation { margin-top: 12px; }
+.collection-operation summary { display: grid; place-items: center; min-height: 44px; border: 1px solid #c5d1e0; border-radius: 8px; cursor: pointer; font-weight: 600; text-align: center; }
+.collection-operation summary::-webkit-details-marker { display: none; }
+.collection-operation.payment summary { background: var(--teal); border-color: var(--teal); color: #fff; }
+.collection-operation summary:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.collection-operation form { padding-top: 14px; }
+.collection-log { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.collection-log li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.collection-log small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.collection-report { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }

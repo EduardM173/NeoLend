@@ -278,7 +278,7 @@ async function route(req, res, path) {
     res.writeHead(200, { 'Content-Type': files[path].startsWith('image/') ? files[path] : files[path] + '; charset=utf-8' }).end(readFileSync('web' + path));
     return;
   }
-  if (method === 'GET' && /^\/(?:login|app\/(?:solicitar|creditos|aprender|desembolso\/[a-f0-9-]+)|analista\/solicitudes(?:\/[a-f0-9-]+)?|cobranza\/(?:cartera|prestamos\/[a-f0-9-]+)|inversionistas\/cartera|regulador\/auditoria)?$/.test(path)) {
+  if (method === 'GET' && /^\/(?:login|app\/(?:solicitar|creditos|aprender|desembolso\/[a-f0-9-]+)|analista\/solicitudes(?:\/[a-f0-9-]+)?|cobranza\/(?:cartera|prestamos(?:\/[a-f0-9-]*)?)|inversionistas\/cartera|regulador\/auditoria)?$/.test(path)) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(readFileSync('web/index.html'));
     return;
   }
