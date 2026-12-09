@@ -12,7 +12,7 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
   const cell = (label,value) => '<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
   const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/La_Paz',dateStyle:'short'}).format(new Date());
 
-  function submit(form, run, warning) {
+  function submit(form, run, warning, pending) {
     let key = crypto.randomUUID();
     form.addEventListener('input', () => { key = crypto.randomUUID(); });
     form.addEventListener('submit', async event => {
@@ -20,7 +20,9 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
       if (warning && !confirm(warning)) return;
       const button = event.submitter;
       const notice = form.querySelector('[role=status]');
+      const label = button.textContent;
       button.disabled = true;
+      if (pending) button.textContent = pending;
       notice.textContent = '';
       try {
         await run(Object.fromEntries(new FormData(form)),key);
@@ -28,6 +30,7 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
         notice.textContent = error.message;
       } finally {
         button.disabled = false;
+        if (pending) button.textContent = label;
       }
     });
   }
@@ -68,19 +71,27 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
       '<div class="amount-card"><span class="amount-label">Monto aprobado</span>'+
       '<strong class="amount">'+usd(approved.cents)+'</strong>'+
       '<span class="amount-meta">Solicitud '+tag(approved.id)+'</span></div></header>';
+    const sandbox = '<aside class="sandbox-note" role="note" aria-label="Entorno de prueba">'+
+      '<span class="sandbox-badge">Demo</span><div><strong>Entorno de prueba</strong>'+
+      '<p>Los fondos y destinos son simulados. No se realiza ninguna transferencia real.</p></div></aside>';
+    const channelLabels = { billetera:'Billetera digital', banco:'Cuenta bancaria', corresponsal:'Corresponsal bancario' };
     if (confirmed) {
-      shell(path,head+'<section class="card"><h2>Desembolso confirmado</h2><p>'+esc(transfer.provider)+' · '+esc(transfer.channel)+
-        '</p><a class="button" data-route href="'+detailUrl+'">Ver préstamo</a></section>');
+      shell(path,head+'<section class="card result-card"><span class="result-icon success" aria-hidden="true">✓</span>'+
+        '<h2>Desembolso confirmado</h2><p>'+esc(transfer.provider)+' · '+esc(channelLabels[transfer.channel] || transfer.channel)+
+        '</p><p class="muted">El préstamo quedó activo y ya aparece en tus créditos.</p>'+
+        '<a class="button" data-route href="'+detailUrl+'">Ver préstamo</a></section>'+sandbox);
       return;
     }
     if (cash) {
-      shell(path,head+'<section class="card"><h2>Efectivo pendiente de entrega</h2><p>Código académico <strong>'+esc(transfer.ticket)+
-        '</strong></p><p>El préstamo se activa al confirmar la entrega del dinero de prueba.</p><form id="handover">'+
-        field('ticket','Código de entrega')+status()+'<button>Confirmar entrega de prueba</button></form></section>');
+      shell(path,head+'<section class="card result-card"><span class="result-icon pending" aria-hidden="true">!</span>'+
+        '<h2>Efectivo pendiente de entrega</h2><p>Código académico <strong class="ticket">'+esc(transfer.ticket)+
+        '</strong></p><p class="muted">El préstamo se activa al confirmar la entrega del dinero de prueba.</p>'+
+        '<form id="handover" class="inline-form">'+
+        field('ticket','Código de entrega')+status()+'<button>Confirmar entrega de prueba</button></form></section>'+sandbox);
       submit(document.querySelector('#handover'),async(data,key)=>{
         const result=await api(endpoint+'/handover',data,key);
         withdrawal(path,{approved,transfer:result});
-      },'¿Confirmas que el corresponsal entregó el efectivo de prueba?');
+      },'¿Confirmas que el corresponsal entregó el efectivo de prueba?','Confirmando entrega…');
       return;
     }
     const channelIcons = {
@@ -103,8 +114,13 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
           (index===0?' checked':'')+'><span class="channel-icon" aria-hidden="true">'+channelIcons[value]+'</span>'+
           '<span class="channel-copy"><strong>'+label+'</strong><small>'+description+'</small></span>'+
           '<span class="channel-check" aria-hidden="true"></span></label>').join('')+
-      '</div></fieldset><div id="destination" class="destination"></div>'+status(transfer?.error)+
-      '<div class="confirm-bar"><button type="submit" id="confirm-disbursement">Confirmar desembolso</button></div></form></section>');
+      '</div></fieldset><div id="destination" class="destination"></div>'+
+      '<div class="retry-note" id="retry-note"'+(transfer?.error?'':' hidden')+'>'+
+      '<strong>El intento anterior no se completó.</strong>'+
+      '<p>No se generó ningún préstamo. Corrige el destino y confirma de nuevo: la confirmación evita envíos duplicados.</p></div>'+
+      status(transfer?.error)+
+      '<div class="confirm-bar"><button type="submit" id="confirm-disbursement">Confirmar desembolso</button>'+
+      '<small class="confirm-hint">Protegido contra envíos duplicados.</small></div></form></section>'+sandbox);
     const form=document.querySelector('#withdraw');
     const target=form.querySelector('#destination');
     const methods = {
@@ -130,9 +146,13 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
     paint();
     submit(form,async(data,key)=>{
       const updated=await api(endpoint,data,key);
-      if (updated.status==='FALLIDO') throw Error(updated.error);
+      if (updated.status==='FALLIDO') {
+        form.querySelector('[role=status]').textContent=updated.error;
+        form.querySelector('#retry-note')?.removeAttribute('hidden');
+        return;
+      }
       withdrawal(path,{approved,transfer:updated});
-    },'¿Confirmas el desembolso con el destino de prueba indicado?');
+    },'¿Confirmas el desembolso con el destino de prueba indicado?','Enviando desembolso…');
   }
 
   function collections(path, loans) {
