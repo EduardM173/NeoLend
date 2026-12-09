@@ -72,7 +72,7 @@ function shell(path,content) {
   const avatar = '<span class="profile-avatar" aria-hidden="true">'+initials+'</span>';
   root.innerHTML = '<div class="layout"><aside class="sidebar">'+brand+'<nav aria-label="Menú principal"><span class="sidebar-section">'+section+'</span>'+links(path,true)+
     '</nav><div class="profile"><div class="profile-summary">'+avatar+'<div><strong>'+role.profile+'</strong><small>'+
-    esc(user.email)+'</small></div></div><button class="neutral" id="logout"><span aria-hidden="true">↪</span> Cerrar sesión</button></div></aside>'+
+    esc(user.email.endsWith('@qa.demo') ? 'Cuenta de prueba' : user.email)+'</small></div></div><button class="neutral" id="logout"><span aria-hidden="true">↪</span> Cerrar sesión</button></div></aside>'+
     '<div class="workspace"><header class="top">'+brand+'<span>'+role.top+
     '</span>'+(user.role==='inversionista'?'<div class="fund-top-note"><small>Entorno de prueba</small><b aria-hidden="true">IF</b></div>':'')+
     '<div class="mobile-profile">'+avatar+'<button class="neutral mobile-logout" id="mobile-logout" aria-label="Cerrar sesión" title="Cerrar sesión">'+icon('login',24)+'</button></div></header><main tabindex="-1">'+content+

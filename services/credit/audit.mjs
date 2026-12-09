@@ -72,7 +72,7 @@ export function createAudit({ decrypt, signingKey, publicKey, keyId }) {
       const raw = JSON.parse(row.envelope);
       const { payload, ...event } = raw;
       const actor = people.find(person => person.id === event.actor);
-      const result = { ...event, actor: actor?.email || event.actor, data: redact(decrypt(payload)), hash: row.hash, signature: row.signature,
+      const result = { ...event, actor: actor?.email || event.actor, actorRole: actor?.role, data: redact(decrypt(payload)), hash: row.hash, signature: row.signature,
         envelope: row.envelope, verified: signed(row) && event.previousHash === (previous?.hash ?? null) &&
           event.causationId === (previous?.id ?? null) && event.version === (previous?.version ?? 0) + 1 };
       previous = row;

@@ -341,6 +341,12 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
   const auditNumber = (value, signed = false) => Number.isFinite(value)
     ? (signed && value > 0 ? '+' : '') + value.toFixed(2) : '—';
 
+  const auditActors = {
+    solicitante:'Solicitante', analista:'Analista de riesgo', gestor:'Gestor de cobranza',
+    inversionista:'Inversionista', regulador:'Regulador', sistema:'Sistema automático', cartera:'Servicio de cartera'
+  };
+  const auditActor = event => auditActors[event.actorRole] || auditActors[event.actor] || 'Actor registrado';
+
   function auditDetail(selected, decision) {
     const item = decision.data;
     const model = item.evaluation;
@@ -352,13 +358,13 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
       ' · Base '+auditNumber(model.base)+' · Salida '+auditNumber(model.logOdds,true)+' · SHAP en log-odds</p>' : '';
     const timeline = selected.events.map(event=>{
       const context = event.type === 'FraudChecked' ? (event.data.matched ? 'Coincidencia detectada' : 'Sin coincidencia') :
-        event.type === 'ScoringCompleted' && event.data.version ? 'Modelo '+event.data.version : event.actor;
+        event.type === 'ScoringCompleted' && event.data.version ? 'Modelo '+event.data.version : auditActor(event);
       return '<li><strong>'+esc(auditEvent(event.type))+'</strong><span>'+auditTime.format(new Date(event.occurredAt))+
         ' · '+esc(context)+'</span></li>';
     }).join('');
     return {
       summary:'<section class="card audit-decision" id="audit-detail"><div class="heading"><h2>Decisión '+tag(selected.id)+
-        '</h2>'+pill(item.state)+'</div><div class="audit-decision-meta"><span>Actor · '+esc(decision.actor)+
+        '</h2>'+pill(item.state)+'</div><div class="audit-decision-meta"><span>Actor · '+esc(auditActor(decision))+
         '</span><strong>'+ (Number.isFinite(item.cents) ? usd(item.cents) : '—')+
         (Number.isFinite(model?.score) ? ' · Score '+model.score : '')+'</strong></div>'+
         (item.reason ? '<p class="audit-meta">Motivo · '+esc(item.reason)+'</p>' : '')+
