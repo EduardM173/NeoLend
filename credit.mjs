@@ -47,7 +47,7 @@ async function hashPassword(password, salt = token()) {
 const unknownHash = await hashPassword(token());
 const account = async email => (await db.query('SELECT * FROM accounts WHERE email = $1', [email])).rows[0];
 for (const [name, role, fund] of [
-  ['solicitante', 'solicitante'], ['analista', 'analista'], ['gestor','gestor'],
+  ['solicitante', 'solicitante'], ['aprendiz', 'solicitante'], ['analista', 'analista'], ['gestor','gestor'],
   ['inversionista','inversionista','FONDO-A'], ['inversionista.oriente','inversionista','FONDO-B'],
   ['regulador','regulador']
 ]) {
@@ -57,6 +57,12 @@ for (const [name, role, fund] of [
       [randomUUID(), email, role, await hashPassword('NeoLendDemo2026!'), fund || null]);
   }
 }
+
+await atomic(async client => {
+  const learner = (await client.query("SELECT id FROM accounts WHERE email='aprendiz@neolend.demo'")).rows[0];
+  await lock(client,'account',learner.id);
+  await personFor(client,learner,'NORA-EDU');
+});
 
 const browserPort = process.env.PORT || '8080';
 const publicPort = process.env.PUBLIC_PORT || browserPort;

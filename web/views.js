@@ -248,18 +248,26 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
 
   function education(path, course) {
     const count=course.activities.filter(item=>item.completed).length;
+    const total=course.activities.length;
     const selected=new URLSearchParams(location.search).get('actividad');
     const active=course.activities.find(item=>item.id===selected) || course.activities.find(item=>!item.completed) || course.activities[0];
-    const links=course.activities.map(item=>'<a class="credit-row" href="/app/aprender?actividad='+esc(item.id)+'" data-route>'+
-      esc(item.title)+'<span class="pill">'+(item.completed?'Completada':'Pendiente')+'</span></a>').join('');
-    shell(path,'<h1>Aprender</h1><section class="card evaluation-head"><h2>'+esc(course.title)+'</h2><dl class="facts">'+
-      cell('Progreso',count+' / '+course.activities.length)+cell('Puntos',String(course.benefit.points))+
-      cell('Bonificación de tasa',course.benefit.discount?String(course.benefit.discount/100)+' p. p.':'—')+'</dl>'+
-      '<progress max="'+course.activities.length+'" value="'+count+'" aria-label="Progreso del curso"></progress></section>'+
-      '<div class="request-grid"><section class="card"><h2>Actividades</h2>'+links+'</section><section class="card"><h2>'+
-      esc(active?.title)+'</h2><p>'+esc(active?.content)+'</p>'+(!course.linked?'<p>Vincula tu documento mediante una solicitud para guardar el progreso.</p>':'')+
-      (course.linked&&!active?.completed?'<form id="complete-activity">'+status()+'<button>Completar actividad</button></form>':
-      course.linked?'<p>Actividad completada.</p>':'')+'</section></div>');
+    const links=course.activities.map(item=>'<li><a href="/app/aprender?actividad='+esc(item.id)+'" data-route'+
+      (item.id===active?.id?' aria-current="true"':'')+'><span class="edu-icon '+(item.completed?'edu-done':'')+
+      '" aria-hidden="true">'+(item.completed?'✓':'▤')+'</span><span><strong>'+esc(item.title)+'</strong><small>'+
+      (item.completed?'Completada':'Pendiente')+'</small></span></a></li>').join('');
+    const earned=course.benefit.points>0;
+    const lesson=active?'<div class="edu-lesson"><h3>'+esc(active.title)+'</h3><p>'+esc(active.content)+'</p>'+
+      (!course.linked?'<p>Vincula tu documento mediante una solicitud para guardar el progreso.</p>':
+      active.completed?'<p class="edu-done">Actividad completada.</p>':'<form id="complete-activity">'+status()+'<button>Completar actividad</button></form>')+'</div>':'';
+    shell(path,'<div class="education-view"><header class="edu-heading"><h1>Educación financiera</h1><p>Aprende y mejora tu perfil crediticio.</p></header>'+
+      '<div class="edu-content"><section class="card edu-progress"><div class="edu-progress-top"><div><span>Tu progreso</span><strong>'+
+      count+' de '+total+'</strong></div><span class="edu-emblem" aria-hidden="true">☆</span></div>'+
+      '<progress max="'+Math.max(1,total)+'" value="'+count+'" aria-label="Progreso del curso"></progress>'+
+      '<small>Actividades completadas · '+course.benefit.points+' puntos otorgados</small></section>'+
+      '<section class="card edu-course"><p class="edu-kicker">Curso seleccionado</p><h2>'+esc(course.title)+'</h2><ul class="edu-activities">'+
+      links+'</ul>'+lesson+'</section><section class="card edu-reward"><h2><span aria-hidden="true">☆</span> '+
+      (earned?'Recompensa obtenida':'Recompensa al completar')+'</h2><div><strong>+'+(earned?course.benefit.points:20)+' puntos de score</strong><strong>−'+
+      (earned?course.benefit.discount/100:1)+' pp en tasa</strong></div><small>En el próximo crédito · Beneficio de prueba</small></section></div></div>');
     const form=document.querySelector('#complete-activity');
     if(form) submit(form,async()=>{
       education(path,await api('/education/activities/'+active.id+'/complete',{}));
