@@ -21,6 +21,13 @@ const navigation = {
   inversionista: { profile:'Inversionista', top:'Cartera del fondo', area:'inversionistas', links:[['/inversionistas/cartera','Cartera del fondo']] },
   regulador: { profile:'Regulador', top:'Cumplimiento', area:'regulador', links:[['/regulador/auditoria','Auditoría']] }
 };
+const sidebarIdentity = {
+  solicitante: ['SC','Créditos','＋'],
+  analista: ['AR','Análisis de riesgo','☷'],
+  gestor: ['GC','Cobranza','▣'],
+  inversionista: ['IF','Inversión','⌁'],
+  regulador: ['RE','Cumplimiento','✓']
+};
 async function api(path,data,key) {
   const headers = data ? {'Content-Type':'application/json'} : {};
   if (key) headers['Idempotency-Key'] = key;
@@ -35,20 +42,23 @@ function go(path,replace=false) {
   if (location.pathname+location.search !== path) history[replace ? 'replaceState' : 'pushState'](null,'',path);
   render();
 }
-function links(path) {
+function links(path, icon = '') {
   return navigation[user.role].links.map(([href,label]) => '<a href="'+href+'" data-route'+
     (path.startsWith(href) || href==='/app/creditos'&&path.startsWith('/app/desembolso/') ||
-    href==='/cobranza/cartera'&&path.startsWith('/cobranza/prestamos/') ? ' aria-current="page"' : '')+'>'+label+'</a>').join('');
+    href==='/cobranza/cartera'&&path.startsWith('/cobranza/prestamos/') ? ' aria-current="page"' : '')+'>'+
+    (icon ? '<span class="sidebar-icon" aria-hidden="true">'+icon+'</span>' : '')+label+'</a>').join('');
 }
 function shell(path,content) {
   const nav = links(path);
   const role = navigation[user.role];
-  root.innerHTML = '<div class="layout"><aside class="sidebar">'+brand+'<nav aria-label="Menú principal">'+nav+
-    '</nav><div class="profile"><strong>'+role.profile+'</strong><small>'+
-    esc(user.email)+'</small><button class="neutral" id="logout">Cerrar sesión</button></div></aside>'+
+  const [initials, section, icon] = sidebarIdentity[user.role];
+  const avatar = '<span class="profile-avatar" aria-hidden="true">'+initials+'</span>';
+  root.innerHTML = '<div class="layout"><aside class="sidebar">'+brand+'<nav aria-label="Menú principal"><span class="sidebar-section">'+section+'</span>'+links(path,icon)+
+    '</nav><div class="profile"><div class="profile-summary">'+avatar+'<div><strong>'+role.profile+'</strong><small>'+
+    esc(user.email)+'</small></div></div><button class="neutral" id="logout"><span aria-hidden="true">↪</span> Cerrar sesión</button></div></aside>'+
     '<div class="workspace"><header class="top">'+brand+'<span>'+role.top+
     '</span>'+(user.role==='inversionista'?'<div class="fund-top-note"><small>Entorno de prueba</small><b aria-hidden="true">IF</b></div>':'')+
-    '<button class="neutral mobile-logout" id="mobile-logout">Salir</button></header><main tabindex="-1">'+content+
+    '<div class="mobile-profile">'+avatar+'<button class="neutral mobile-logout" id="mobile-logout">Salir</button></div></header><main tabindex="-1">'+content+
     '</main><nav class="bottom" aria-label="Menú móvil">'+nav+'</nav></div></div>';
   for (const button of [document.querySelector('#logout'),document.querySelector('#mobile-logout')]) {
     button.onclick = async () => { try { await api('/logout',{}); user = null; go('/login'); } catch (error) { button.textContent = error.message; } };

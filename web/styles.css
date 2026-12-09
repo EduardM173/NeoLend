@@ -264,10 +264,18 @@ progress { width: 100%; accent-color: var(--teal); }
 .fund-view .high { background:#b91c1c; }
 .fund-legend span i { display:inline-block; width:10px; height:10px; margin-right:10px; border-radius:2px; }
 .fund-demo { white-space:nowrap; }
-.layout:has(.fund-view) .sidebar nav { margin-top: 18px; }
-.layout:has(.fund-view) .sidebar nav::before { content:'INVERSIÓN'; color:#adc1d4; font-size:11px; font-weight:700; letter-spacing:.09em; margin:0 12px 5px; }
-.layout:has(.fund-view) .sidebar nav a[aria-current] { background:var(--teal); box-shadow:none; }
-.layout:has(.fund-view) .sidebar { min-height:100vh; min-height:100dvh; }
+.sidebar-section { color:#adc1d4; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.09em; margin:8px 12px 5px; }
+.sidebar nav a { display:flex; align-items:center; gap:10px; }
+.sidebar nav a[aria-current] { background:var(--teal); box-shadow:none; }
+.sidebar-icon { width:20px; text-align:center; font-size:19px; line-height:1; }
+.sidebar .profile { gap:12px; }
+.profile-summary { display:flex; gap:11px; align-items:center; min-width:0; }
+.profile-summary small { display:block; margin-top:3px; color:#adc1d4; }
+.profile-avatar { display:grid; width:36px; height:36px; place-items:center; flex:none; border-radius:50%; color:#fff; background:#31546d; font-size:12px; font-weight:700; }
+.sidebar #logout { display:flex; align-items:center; justify-content:flex-start; gap:10px; padding-inline:0; border-color:transparent; }
+.sidebar #logout span { font-size:19px; line-height:1; }
+.mobile-profile { display:none; }
+@media(max-width:720px) { .mobile-profile { display:flex; align-items:center; gap:8px; } }
 @media(max-width:720px) {
   .fund-lower { grid-template-columns:minmax(0,1fr); }
   .fund-chart .heading { flex-wrap:wrap; }
