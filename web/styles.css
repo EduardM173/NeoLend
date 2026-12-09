@@ -172,7 +172,6 @@ progress { width: 100%; accent-color: var(--teal); }
   .bottom a { padding-inline: 6px; }
 }
 
-<<<<<<< HEAD
 /* ===== Solicitud y resultado de crédito (según mockups) ===== */
 .icon{flex:none}
 .page-hero{margin-bottom:20px}
@@ -240,7 +239,6 @@ progress { width: 100%; accent-color: var(--teal); }
   .credits-grid{grid-template-areas:"result" "history"}
   .amount-big{font-size:34px}
   }
-=======
 /* Analyst evaluation */
 .p05-heading { align-items: flex-start; }
 .p05-heading h1 { margin: 0 0 8px; }
@@ -405,4 +403,3 @@ progress { width: 100%; accent-color: var(--teal); }
   .p04-bar { padding: 14px 16px; }
   .p04-filter, .p04-filter select { width: 100%; }
 }
->>>>>>> main
