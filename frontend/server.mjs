@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 
-const types = { '/app.js': 'text/javascript', '/views.js': 'text/javascript', '/styles.css': 'text/css', '/neolend-login-fondo.jpg': 'image/jpeg', '/neolend-logo.png': 'image/png' };
+const types = { '/app.js': 'text/javascript', '/password-policy.js': 'text/javascript', '/views.js': 'text/javascript', '/styles.css': 'text/css', '/neolend-login-fondo.jpg': 'image/jpeg', '/neolend-logo.png': 'image/png' };
 createServer((req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
   if (req.method !== 'GET') return res.writeHead(405).end();

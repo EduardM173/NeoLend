@@ -652,3 +652,22 @@ progress { width: 100%; accent-color: var(--teal); }
 @media (max-width: 900px) {
   .audit-grid { grid-template-columns: minmax(0,1fr); }
 }
+
+.password-guide {
+  margin: -4px 0 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f5f8fa;
+  font-size: 13px;
+}
+.password-guide-heading { display: flex; justify-content: space-between; gap: 8px; }
+.password-guide-heading span { color: var(--muted); white-space: nowrap; }
+.password-guide progress { display: block; width: 100%; height: 8px; margin: 8px 0 10px; accent-color: var(--teal); }
+.password-guide ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 12px; margin: 0; padding: 0; list-style: none; }
+.password-guide li { color: var(--muted); }
+.password-guide .met, .password-match.met { color: #166534; }
+.password-check { display: inline-block; width: 1em; font-weight: 700; }
+.password-guide .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.password-match { margin: -8px 0 10px; color: #991b1b; font-size: 13px; }
+.password-match:empty { display: none; }

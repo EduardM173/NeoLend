@@ -1,3 +1,4 @@
+import { passwordMaxLength, passwordRules } from './password-policy.js';
 import { createViews } from './views.js';
 
 const root = document.querySelector('#root');
@@ -82,6 +83,15 @@ function shell(path,content) {
   }
 }
 function login(register=false) {
+  const passwordGuide = register ? '<div class="password-guide" id="password-guide">'+
+    '<div class="password-guide-heading"><strong>Requisitos de contraseña</strong><span id="password-count">0 de '+passwordRules.length+'</span></div>'+
+    '<progress id="password-progress" value="0" max="'+passwordRules.length+'" aria-label="Requisitos de contraseña cumplidos"></progress>'+
+    '<ul>'+passwordRules.map(rule=>'<li><span class="password-check" aria-hidden="true">○</span> '+esc(rule.label)+
+      '<span class="sr-only password-rule-status"> · Pendiente</span></li>').join('')+'</ul></div>'+
+    '<label for="password-confirmation">Confirmar contraseña</label>'+
+    '<input required id="password-confirmation" name="passwordConfirmation" type="password" autocomplete="new-password" maxlength="'+
+    passwordMaxLength+'" placeholder="Repite tu contraseña" aria-describedby="password-match">'+
+    '<p id="password-match" class="password-match" aria-live="polite"></p>' : '';
   root.innerHTML = '<main class="access"><section class="login-banner">'+brand+
     '<div class="login-story"><p class="login-headline">Crédito que abre<br> oportunidades.</p>'+
     '<p>Una experiencia financiera clara, accesible y transparente.</p>'+
@@ -92,12 +102,37 @@ function login(register=false) {
     (register ? 'Crea tu cuenta de solicitante.' : 'Ingresa con tu cuenta para continuar.')+'</p><form id="access-form">'+
     '<label for="email">Correo electrónico</label><input required id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="nombre@ejemplo.com">'+
     '<label for="password">Contraseña</label><input required id="password" name="password" type="password" maxlength="128" placeholder="Introduce tu contraseña" autocomplete="'+
-    (register ? 'new-password" minlength="10' : 'current-password')+'"><p role="status" class="message"></p><button type="submit">'+
+    (register ? 'new-password" aria-describedby="password-guide' : 'current-password')+'">'+passwordGuide+'<p role="status" class="message"></p><button type="submit">'+
     '<span aria-hidden="true">→</span>'+(register ? 'Crear cuenta' : 'Iniciar sesión')+'</button></form><div class="login-switch">'+
     (register ? '' : '¿No tienes una cuenta? ')+'<button type="button" class="link switch">'+
     (register ? 'Volver a iniciar sesión' : 'Crear cuenta')+'</button></div></div></section></main>';
   document.querySelector('.switch').onclick = () => login(!register);
   const form = document.querySelector('#access-form');
+  if (register) {
+    const password = form.elements.password;
+    const confirmation = form.elements.passwordConfirmation;
+    const progress = form.querySelector('#password-progress');
+    const count = form.querySelector('#password-count');
+    const match = form.querySelector('#password-match');
+    const indicators = form.querySelectorAll('.password-guide li');
+    function showRequirements() {
+      const checks = passwordRules.map(rule=>rule.test(password.value));
+      const completed = checks.filter(Boolean).length;
+      progress.value = completed;
+      count.textContent = completed+' de '+checks.length;
+      indicators.forEach((item,index)=>{
+        item.classList.toggle('met', checks[index]);
+        item.querySelector('.password-check').textContent = checks[index] ? '✓' : '○';
+        item.querySelector('.password-rule-status').textContent = checks[index] ? ' · Cumplido' : ' · Pendiente';
+      });
+      const same = confirmation.value === password.value;
+      match.textContent = confirmation.value ? (same ? 'Las contraseñas coinciden.' : 'Las contraseñas no coinciden.') : '';
+      match.classList.toggle('met', same && !!confirmation.value);
+      confirmation.setCustomValidity(confirmation.value && !same ? 'Las contraseñas deben coincidir.' : '');
+      password.setCustomValidity(password.value && completed !== checks.length ? 'Completa los requisitos de contraseña.' : '');
+    }
+    form.addEventListener('input', showRequirements);
+  }
   form.onsubmit = async event => {
     event.preventDefault();
     const button = event.submitter;

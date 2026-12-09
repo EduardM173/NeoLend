@@ -7,6 +7,7 @@ import { encryptedStorage, secret } from '../../storage/secrets.mjs';
 import { demoIdentities, demoPortraits, uuidPattern } from '../../shared/fixtures.mjs';
 import { callService, principal } from '../../shared/service-client.mjs';
 import { createAudit } from './audit.mjs';
+import { passwordMaxLength, passwordRules } from '../../frontend/public/password-policy.js';
 import { demoDocument, documentTypes, identifyDocument } from './demo-documents.mjs';
 
 const { encrypt, decrypt } = encryptedStorage('credit');
@@ -71,14 +72,17 @@ function cookie(res, value, age) {
   res.setHeader('Set-Cookie', 'neolend=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age);
 }
 async function login(req, res, register) {
-  const { email, password } = await body(req);
+  const { email, password, passwordConfirmation } = await body(req);
   if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
-      typeof password !== 'string' || password.length > 128 || password.length < (register ? 10 : 1)) {
-    fail(422, register ? 'Ingresa un correo y una contraseña de al menos 10 caracteres.' : 'Verifica tu correo y contraseña.');
+      typeof password !== 'string' || password.length > passwordMaxLength || password.length < 1) {
+    fail(422, 'Verifica tu correo y contraseña.');
   }
   const address = email.trim().toLowerCase();
   let user;
   if (register) {
+    const missing = passwordRules.filter(rule => !rule.test(password));
+    if (missing.length) fail(422, 'Requisitos pendientes: ' + missing.map(rule => rule.label).join(' · ') + '.');
+    if (passwordConfirmation !== password) fail(422, 'Las contraseñas deben coincidir.');
     const inserted = await db.query(
       'INSERT INTO accounts (id,email,role,hash) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING RETURNING id, email, role',
       [randomUUID(), address, 'solicitante', await hashPassword(password)]);
@@ -276,7 +280,7 @@ async function internal(req, path) {
   fail(404, 'Ruta no disponible.');
 }
 
-const files = { '/app.js': 'text/javascript', '/views.js': 'text/javascript', '/styles.css': 'text/css', '/neolend-login-fondo.jpg': 'image/jpeg', '/neolend-logo.png': 'image/png' };
+const files = { '/app.js': 'text/javascript', '/password-policy.js': 'text/javascript', '/views.js': 'text/javascript', '/styles.css': 'text/css', '/neolend-login-fondo.jpg': 'image/jpeg', '/neolend-logo.png': 'image/png' };
 async function route(req, res, path) {
   const method = req.method;
   if (path.startsWith('/internal/')) return internal(req, path);
