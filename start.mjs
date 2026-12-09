@@ -36,7 +36,7 @@ function shutdown(code) {
 }
 
 function launch(name, listenPort) {
-  const entry = name + '.mjs';
+  const entry = 'services/' + name + '/index.mjs';
   const env = { ...process.env, DATABASE_URL: database.urls[name], PORT: String(port),
     BASE_PORT: String(base), DEMO_PROVIDER_PORT: String(base + 3) };
   env.INTERNAL_TOKEN = internalToken;

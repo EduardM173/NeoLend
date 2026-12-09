@@ -1,11 +1,11 @@
 import { createHash, createHmac, createPublicKey, generateKeyPairSync, randomUUID, scrypt, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { body, equal, fail, listen, now, requireService, token } from './shared.mjs';
-import { atomic, db } from './storage/db.mjs';
-import { encryptedStorage, secret } from './storage/secrets.mjs';
-import { demoIdentities, demoPortraits, uuidPattern } from './fixtures.mjs';
-import { callService, principal } from './services.mjs';
+import { body, equal, fail, listen, now, requireService, token } from '../../shared/http.mjs';
+import { atomic, db } from '../../storage/db.mjs';
+import { encryptedStorage, secret } from '../../storage/secrets.mjs';
+import { demoIdentities, demoPortraits, uuidPattern } from '../../shared/fixtures.mjs';
+import { callService, principal } from '../../shared/service-client.mjs';
 import { createAudit } from './audit.mjs';
 
 const { encrypt, decrypt } = encryptedStorage('credit');
@@ -281,11 +281,11 @@ async function route(req, res, path) {
   const method = req.method;
   if (path.startsWith('/internal/')) return internal(req, path);
   if (method === 'GET' && Object.hasOwn(files, path)) {
-    res.writeHead(200, { 'Content-Type': files[path].startsWith('image/') ? files[path] : files[path] + '; charset=utf-8' }).end(readFileSync('web' + path));
+    res.writeHead(200, { 'Content-Type': files[path].startsWith('image/') ? files[path] : files[path] + '; charset=utf-8' }).end(readFileSync(new URL('../../frontend/public' + path, import.meta.url)));
     return;
   }
   if (method === 'GET' && /^\/(?:login|app\/(?:solicitar|creditos|aprender|desembolso\/[a-f0-9-]+)|analista\/solicitudes(?:\/[a-f0-9-]+)?|cobranza\/(?:cartera|prestamos(?:\/[a-f0-9-]*)?)|inversionistas\/cartera|regulador\/auditoria)?$/.test(path)) {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(readFileSync('web/index.html'));
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(readFileSync(new URL('../../frontend/public/index.html', import.meta.url)));
     return;
   }
   const demo = method === 'GET' && /^\/demo\/([A-Z0-9-]+)\.txt$/.exec(path);

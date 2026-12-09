@@ -2,8 +2,13 @@
 !Dockerfile
 !package.json
 !pnpm-lock.yaml
-!*.mjs
+!frontend/
+!frontend/**
+!gateway/
+!gateway/**
+!services/
+!services/**
+!shared/
+!shared/**
 !storage/
 !storage/**
-!web/
-!web/**

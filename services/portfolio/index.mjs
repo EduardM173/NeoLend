@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { atomic, db } from './storage/db.mjs';
-import { encryptedStorage } from './storage/secrets.mjs';
-import { body, fail, listen, now, requireService } from './shared.mjs';
-import { callService, principal } from './services.mjs';
-import { uuidPattern } from './fixtures.mjs';
+import { atomic, db } from '../../storage/db.mjs';
+import { encryptedStorage } from '../../storage/secrets.mjs';
+import { body, fail, listen, now, requireService } from '../../shared/http.mjs';
+import { callService, principal } from '../../shared/service-client.mjs';
+import { uuidPattern } from '../../shared/fixtures.mjs';
 import { balanceOf, businessDay, dateIsValid, day, installmentBalance, installments, monthAfter, overdueOf,
   outstandingInterest, outstandingPrincipal, xirr } from './loan-math.mjs';
 

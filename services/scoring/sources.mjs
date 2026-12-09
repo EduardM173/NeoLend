@@ -1,11 +1,11 @@
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { SaxesParser } from 'saxes';
-import { body, fail, listen, now, readText, requireService } from './shared.mjs';
-import { demoIdentities } from './fixtures.mjs';
+import { body, fail, listen, now, readText, requireService } from '../../shared/http.mjs';
+import { demoIdentities } from '../../shared/fixtures.mjs';
 import { createHmac, randomBytes } from 'node:crypto';
-import { db } from './storage/db.mjs';
-import { encryptedStorage, secret } from './storage/secrets.mjs';
+import { db } from '../../storage/db.mjs';
+import { encryptedStorage, secret } from '../../storage/secrets.mjs';
 
 const soapNamespace = 'http://schemas.xmlsoap.org/soap/envelope/';
 const demoNamespace = 'urn:neolend:demo:bureau:v1';

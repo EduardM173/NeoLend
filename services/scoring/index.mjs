@@ -1,9 +1,9 @@
-import { db } from './storage/db.mjs';
-import { encryptedStorage } from './storage/secrets.mjs';
-import { body, fail, listen, now, requireService } from './shared.mjs';
-import { demoIdentities, demoPortraits, uuidPattern } from './fixtures.mjs';
+import { db } from '../../storage/db.mjs';
+import { encryptedStorage } from '../../storage/secrets.mjs';
+import { body, fail, listen, now, requireService } from '../../shared/http.mjs';
+import { demoIdentities, demoPortraits, uuidPattern } from '../../shared/fixtures.mjs';
 import { bureauState, collectSources, startDemoProviders } from './sources.mjs';
-import { callService } from './services.mjs';
+import { callService } from '../../shared/service-client.mjs';
 import { fraudFor } from './fraud.mjs';
 
 const versions = {

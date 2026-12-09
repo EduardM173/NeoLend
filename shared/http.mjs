@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { db } from './storage/db.mjs';
+import { db } from '../storage/db.mjs';
 
 export const [service, port] = process.argv.slice(2);
 export const now = () => new Date().toISOString();

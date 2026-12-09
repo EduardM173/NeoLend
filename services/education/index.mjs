@@ -1,7 +1,7 @@
-import { atomic, db } from './storage/db.mjs';
-import { fail, listen, requireService } from './shared.mjs';
-import { principal } from './services.mjs';
-import { uuidPattern } from './fixtures.mjs';
+import { atomic, db } from '../../storage/db.mjs';
+import { fail, listen, requireService } from '../../shared/http.mjs';
+import { principal } from '../../shared/service-client.mjs';
+import { uuidPattern } from '../../shared/fixtures.mjs';
 
 const courseId = 'finanzas-esenciales';
 const courseTitle = 'Finanzas esenciales';

@@ -14,5 +14,5 @@ createServer((req, res) => {
     'Cache-Control': 'no-store',
     'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
   });
-  res.end(readFileSync(asset ? 'web' + path : 'web/index.html'));
+  res.end(readFileSync(new URL('./public' + (asset ? path : '/index.html'), import.meta.url)));
 }).listen(Number(process.env.PORT || 8080), '0.0.0.0');

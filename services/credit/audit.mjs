@@ -1,7 +1,7 @@
 import { createHash, sign, verify } from 'node:crypto';
-import { db } from './storage/db.mjs';
-import { body, fail, now } from './shared.mjs';
-import { callService } from './services.mjs';
+import { db } from '../../storage/db.mjs';
+import { body, fail, now } from '../../shared/http.mjs';
+import { callService } from '../../shared/service-client.mjs';
 
 const decisionTypes = new Set(['ManualReviewRequested', 'CreditApproved', 'CreditRejected', 'CreditBlocked', 'CreditPendingData']);
 const hash = value => createHash('sha256').update(value).digest('hex');

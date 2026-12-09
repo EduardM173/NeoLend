@@ -1,4 +1,4 @@
-import { db } from './storage/db.mjs';
+import { db } from '../../storage/db.mjs';
 
 const registry = [{ id: 'REGISTRO-DEMO-01', portrait: '0e14dde91219e4ecdcd82217e5e91812' }];
 const threshold = Number(process.env.FRAUD_DISTANCE_THRESHOLD ?? 0.08);

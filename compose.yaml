@@ -67,7 +67,7 @@ services:
 
   credit:
     <<: *runtime
-    command: ["node", "credit.mjs", "credit", "8080"]
+    command: ["node", "services/credit/index.mjs", "credit", "8080"]
     environment:
       <<: *service-environment
       PUBLIC_PORT: ${NEOLEND_PUBLIC_PORT:-8080}
@@ -78,7 +78,7 @@ services:
 
   scoring:
     <<: *runtime
-    command: ["node", "scoring.mjs", "scoring", "8080"]
+    command: ["node", "services/scoring/index.mjs", "scoring", "8080"]
     environment:
       <<: *service-environment
       PG_SERVICE: scoring
@@ -92,7 +92,7 @@ services:
 
   portfolio:
     <<: *runtime
-    command: ["node", "portfolio.mjs", "portfolio", "8080"]
+    command: ["node", "services/portfolio/index.mjs", "portfolio", "8080"]
     environment:
       <<: *service-environment
       PG_SERVICE: portfolio
@@ -102,7 +102,7 @@ services:
 
   education:
     <<: *runtime
-    command: ["node", "education.mjs", "education", "8080"]
+    command: ["node", "services/education/index.mjs", "education", "8080"]
     environment:
       <<: *service-environment
       PG_SERVICE: education
@@ -116,7 +116,7 @@ services:
     build:
       context: .
       target: edge
-    command: ["node", "frontend.mjs"]
+    command: ["node", "frontend/server.mjs"]
     networks: [edge]
     restart: unless-stopped
     healthcheck:
@@ -128,7 +128,7 @@ services:
   gateway:
     image: neolend-edge:local
     pull_policy: never
-    command: ["node", "gateway.mjs"]
+    command: ["node", "gateway/server.mjs"]
     environment:
       FRONTEND_URL: http://frontend:8080
       CREDIT_URL: http://credit:8080

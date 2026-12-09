@@ -1,4 +1,4 @@
-import { fail, requireService } from './shared.mjs';
+import { fail, requireService } from './http.mjs';
 
 export function principal(req, role) {
   requireService(req);
