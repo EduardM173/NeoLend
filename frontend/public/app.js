@@ -2,6 +2,26 @@ import { passwordMaxLength, passwordRules } from './password-policy.js';
 import { createViews } from './views.js';
 
 const root = document.querySelector('#root');
+const confirmationDialog = document.createElement('dialog');
+confirmationDialog.className = 'confirmation-dialog';
+confirmationDialog.setAttribute('aria-labelledby', 'confirmation-title');
+confirmationDialog.setAttribute('aria-describedby', 'confirmation-message');
+confirmationDialog.innerHTML = '<form method="dialog"><h2 id="confirmation-title">Confirmar acción</h2>'+
+  '<p id="confirmation-message"></p><div class="confirmation-actions">'+
+  '<button type="submit" value="cancel" class="secondary" autofocus>Cancelar</button>'+
+  '<button type="submit" value="confirm" id="confirmation-accept">Confirmar</button></div></form>';
+document.body.append(confirmationDialog);
+
+function confirmAction(text, action = 'Confirmar') {
+  if (confirmationDialog.open) return Promise.resolve(false);
+  confirmationDialog.querySelector('#confirmation-message').textContent = text;
+  confirmationDialog.querySelector('#confirmation-accept').textContent = action;
+  confirmationDialog.returnValue = '';
+  return new Promise(resolve => {
+    confirmationDialog.addEventListener('close', () => resolve(confirmationDialog.returnValue === 'confirm'), { once:true });
+    confirmationDialog.showModal();
+  });
+}
 const brand = '<div class="brand"><img src="/neolend-logo.png" width="156" height="52" alt="NeoLend Financial Corp."></div>';
 const labels = { EN_EVALUACION:'En evaluación', APROBADO:'Aprobado', RECHAZADO:'Rechazado', REVISION_MANUAL:'Revisión manual',
   PENDIENTE_DATOS:'Pendiente de datos', BLOQUEADO_FRAUDE:'Bloqueado', DESEMBOLSADO:'Desembolsado', ACTIVO:'Activo',
@@ -377,7 +397,9 @@ function detail(path,item) {
   if (form) form.onsubmit = async event => {
     event.preventDefault();
     const decision = event.submitter.value;
-    if (!confirm(decision === 'APROBADO' ? '¿Confirmas la aprobación?' : '¿Confirmas el rechazo?')) return;
+    const approve = decision === 'APROBADO';
+    if (!await confirmAction(approve ? '¿Confirmas la aprobación?' : '¿Confirmas el rechazo?', approve ? 'Aprobar' : 'Rechazar') ||
+        !form.isConnected) return;
     const buttons = [...form.querySelectorAll('button')];
     buttons.forEach(button => button.disabled = true);
     try { await api('/applications/'+item.id+'/decision',{decision,reason:form.querySelector('#reason').value}); render(); }
@@ -385,9 +407,10 @@ function detail(path,item) {
     finally { buttons.forEach(button => button.disabled = false); }
   };
 }
-const views = createViews({ api, shell, esc, money, date, pill, tag });
+const views = createViews({ api, shell, esc, money, date, pill, tag, confirmAction });
 
 async function render() {
+  if (confirmationDialog.open) confirmationDialog.close('cancel');
   const current = ++screen;
   const path = location.pathname;
   if (!user) { if (path !== '/login') history.replaceState(null,'','/login'); login(); return; }

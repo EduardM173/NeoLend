@@ -1,4 +1,4 @@
-export function createViews({ api, shell, esc, money, date, pill, tag }) {
+export function createViews({ api, shell, esc, money, date, pill, tag, confirmAction }) {
   const usd = cents => money.format(cents / 100);
   const short = value => new Intl.DateTimeFormat('es-BO',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(value));
   const status = value => '<span role="status" class="message">'+esc(value || '')+'</span>';
@@ -17,8 +17,8 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
     form.addEventListener('input', () => { key = crypto.randomUUID(); });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (warning && !confirm(warning)) return;
       const button = event.submitter;
+      if (warning && (!await confirmAction(warning, button.textContent.trim()) || !form.isConnected)) return;
       const notice = form.querySelector('[role=status]');
       const label = button.textContent;
       button.disabled = true;
