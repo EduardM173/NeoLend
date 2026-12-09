@@ -183,3 +183,73 @@ progress { width: 100%; accent-color: var(--teal); }
   .cash-row { grid-template-columns: 5.5rem minmax(24px, 1fr) auto; gap: 6px; }
   .bottom a { padding-inline: 6px; }
 }
+
+/* HU-05 · Desembolso multicanal (M06-P06) */
+.disbursement-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+  gap: 20px;
+  align-items: stretch;
+  margin-bottom: 20px;
+}
+.disbursement-title .eyebrow {
+  margin: 0 0 6px;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.disbursement-title h1 { margin-bottom: 8px; }
+.disbursement-title .lead { margin: 0; max-width: 48ch; color: var(--muted); }
+.amount-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(135deg, #0f172a, #0f766e);
+  box-shadow: 0 16px 32px -24px #0f172a;
+}
+.amount-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #a7f3d0;
+}
+.amount {
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+.amount-meta { font-size: 12px; color: #f0fdfa; opacity: .85; }
+.disbursement-form legend { font-size: 16px; }
+.disbursement-form .helper { margin: 0; color: var(--muted); }
+.channel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 8px;
+}
+.channel-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.channel-card input { width: auto; min-height: auto; margin: 0; accent-color: var(--teal); }
+.channel-copy { display: grid; gap: 2px; }
+.channel-copy strong { font-size: 14px; }
+.destination { margin-top: 4px; }
+.confirm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 8px; }

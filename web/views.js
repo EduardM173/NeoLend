@@ -61,15 +61,20 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
     const detailUrl = '/app/creditos?id='+approved.id;
     const confirmed = transfer?.status === 'CONFIRMADO';
     const cash = transfer?.status === 'ESPERA_ENTREGA';
-    const base = back(detailUrl,'Mis créditos')+'<h1>Desembolso</h1><section class="card evaluation-head"><dl class="facts">'+
-      cell('Monto aprobado',usd(approved.cents))+cell('Identificador',tag(approved.id))+'</dl><p class="muted">Transferencia académica con proveedor de prueba.</p></section>';
+    const head = back(detailUrl,'Mis créditos')+
+      '<header class="disbursement-head"><div class="disbursement-title">'+
+      '<p class="eyebrow">Solicitud '+tag(approved.id)+'</p><h1>Desembolso</h1>'+
+      '<p class="lead">Elige el canal para recibir el monto aprobado.</p></div>'+
+      '<div class="amount-card"><span class="amount-label">Monto aprobado</span>'+
+      '<strong class="amount">'+usd(approved.cents)+'</strong>'+
+      '<span class="amount-meta">Solicitud '+tag(approved.id)+'</span></div></header>';
     if (confirmed) {
-      shell(path,base+'<section class="card"><h2>Desembolso confirmado</h2><p>'+esc(transfer.provider)+' · '+esc(transfer.channel)+
+      shell(path,head+'<section class="card"><h2>Desembolso confirmado</h2><p>'+esc(transfer.provider)+' · '+esc(transfer.channel)+
         '</p><a class="button" data-route href="'+detailUrl+'">Ver préstamo</a></section>');
       return;
     }
     if (cash) {
-      shell(path,base+'<section class="card"><h2>Efectivo pendiente de entrega</h2><p>Código académico <strong>'+esc(transfer.ticket)+
+      shell(path,head+'<section class="card"><h2>Efectivo pendiente de entrega</h2><p>Código académico <strong>'+esc(transfer.ticket)+
         '</strong></p><p>El préstamo se activa al confirmar la entrega del dinero de prueba.</p><form id="handover">'+
         field('ticket','Código de entrega')+status()+'<button>Confirmar entrega de prueba</button></form></section>');
       submit(document.querySelector('#handover'),async(data,key)=>{
@@ -78,10 +83,14 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
       },'¿Confirmas que el corresponsal entregó el efectivo de prueba?');
       return;
     }
-    shell(path,base+'<section class="card"><form id="withdraw"><fieldset><legend>Canal de desembolso</legend><div class="option-grid">'+
-      [['billetera','Billetera digital'],['banco','Cuenta bancaria'],['corresponsal','Corresponsal']]
-        .map(([value,label],index)=>'<label><input type="radio" name="channel" value="'+value+'"'+(index===0?' checked':'')+'>'+label+'</label>').join('')+
-      '</div></fieldset><div id="destination"></div>'+status(transfer?.error)+'<button>Confirmar desembolso</button></form></section>');
+    shell(path,head+'<section class="card"><form id="withdraw" class="disbursement-form">'+
+      '<fieldset><legend>Canal de desembolso</legend><p class="helper">Selecciona cómo quieres recibir los fondos.</p>'+
+      '<div class="channel-grid">'+
+      [['billetera','Billetera digital'],['banco','Cuenta bancaria'],['corresponsal','Corresponsal bancario']]
+        .map(([value,label],index)=>'<label class="channel-card"><input type="radio" name="channel" value="'+value+'"'+
+          (index===0?' checked':'')+'><span class="channel-copy"><strong>'+label+'</strong></span></label>').join('')+
+      '</div></fieldset><div id="destination" class="destination"></div>'+status(transfer?.error)+
+      '<div class="confirm-bar"><button type="submit" id="confirm-disbursement">Confirmar desembolso</button></div></form></section>');
     const form=document.querySelector('#withdraw');
     const target=form.querySelector('#destination');
     const methods = {
