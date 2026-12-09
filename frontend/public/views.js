@@ -273,8 +273,7 @@ export function createViews({ api, shell, esc, money, date, pill, tag, confirmAc
     const stack=segments.map(row=>'<i class="'+row.tone+'" style="width:'+percentage(row.balance,info.balance)+'%"></i>').join('');
     const exposure=segments.map(row=>'<li><div><span><i class="'+row.tone+'"></i>'+row.name+'</span><strong>'+dollars(row.balance)+
       ' · '+rate(row.balance,info.balance)+'</strong></div></li>').join('');
-    return '<div class="p05 fund-view"><div class="heading p05-heading"><div><h1>Cartera del fondo</h1><p>'+esc(info.fund.name)+' · Actualizado: '+
-      date.format(new Date(info.updated))+'</p></div><small class="fund-demo">◷ Datos de prueba</small></div><div class="p05-stats">'+
+    return '<div class="p05 fund-view"><div class="heading p05-heading"><div><h1>Cartera del fondo</h1><p>'+esc(info.fund.name)+' · Datos de prueba</p></div><small class="fund-demo" id="fund-status"></small></div><div class="p05-stats">'+
       collectionStat('TIR anualizada',info.irr==null?'N/D':(100*info.irr).toFixed(2)+' %',info.irr==null?'Sin una TIR válida para los flujos históricos':'Calculada con flujos registrados')+
       collectionStat('Exposición total',dollars(info.balance),'Saldo pendiente · USD','p05-score')+
       collectionStat('Morosidad total',info.balance?rate(overdue,info.balance):'N/D',dollars(overdue)+' de saldo vencido','collection-rate')+
@@ -287,13 +286,28 @@ export function createViews({ api, shell, esc, money, date, pill, tag, confirmAc
   function investor(path, info, guard) {
     shell(path,'<div id="fund-metrics">'+fundMarkup(info)+'</div>');
     const content = document.querySelector('#fund-metrics');
+    const values = ({updated, ...metrics}) => JSON.stringify(metrics);
+    let lastValues = values(info);
+    let latest = info.updated;
+    function showStatus(stale = false) {
+      const label = content.querySelector('#fund-status');
+      label.classList.toggle('fund-stale', stale);
+      label.textContent = (stale ? 'Sin conexión · Última consulta: ' : 'Actualización automática · Última consulta: ')+
+        date.format(new Date(latest));
+    }
+    showStatus();
     async function refresh() {
       if (!guard()) return;
       try {
         const updated = await api('/portfolio/fund');
-        if (guard()) content.innerHTML = fundMarkup(updated);
+        if (!guard()) return;
+        const nextValues = values(updated);
+        if (lastValues !== nextValues) content.innerHTML = fundMarkup(updated);
+        lastValues = nextValues;
+        latest = updated.updated;
+        showStatus();
       } catch {
-        // Keep the last verified figures visible while the service recovers.
+        if (guard()) showStatus(true);
       } finally {
         if (guard()) setTimeout(refresh,5000);
       }
@@ -311,21 +325,30 @@ export function createViews({ api, shell, esc, money, date, pill, tag, confirmAc
       '" aria-hidden="true">'+(item.completed?'✓':'▤')+'</span><span><strong>'+esc(item.title)+'</strong><small>'+
       (item.completed?'Completada':'Pendiente')+'</small></span></a></li>').join('');
     const earned=course.benefit.points>0;
-    const lesson=active?'<div class="edu-lesson"><h3>'+esc(active.title)+'</h3><p>'+esc(active.content)+'</p>'+
-      (!course.linked?'<p>Vincula tu documento mediante una solicitud para guardar el progreso.</p>':
+    const remaining=total-count;
+    const progressNote = earned ? 'Curso completado · Recompensa desbloqueada' :
+      remaining === 1 ? 'Falta 1 actividad para desbloquear la recompensa.' :
+      'Faltan '+remaining+' actividades para desbloquear la recompensa.';
+    const lesson=active?'<div class="edu-lesson"><h3 tabindex="-1">'+esc(active.title)+'</h3><p>'+esc(active.content)+'</p>'+
+      (!course.linked?'<p>Vincula tu documento para guardar tu progreso.</p>'+back('/app/solicitar','Ir a solicitud de crédito'):
       active.completed?'<p class="edu-done">Actividad completada.</p>':'<form id="complete-activity">'+status()+'<button>Completar actividad</button></form>')+'</div>':'';
     shell(path,'<div class="education-view"><header class="edu-heading"><h1>Educación financiera</h1><p>Aprende y mejora tu perfil crediticio.</p></header>'+
       '<div class="edu-content"><section class="card edu-progress"><div class="edu-progress-top"><div><span>Tu progreso</span><strong>'+
       count+' de '+total+'</strong></div><span class="edu-emblem" aria-hidden="true">☆</span></div>'+
       '<progress max="'+Math.max(1,total)+'" value="'+count+'" aria-label="Progreso del curso"></progress>'+
-      '<small>Actividades completadas · '+course.benefit.points+' puntos otorgados</small></section>'+
+      '<small>'+progressNote+'</small></section>'+
       '<section class="card edu-course"><p class="edu-kicker">Curso seleccionado</p><h2>'+esc(course.title)+'</h2><ul class="edu-activities">'+
-      links+'</ul>'+lesson+'</section><section class="card edu-reward"><h2><span aria-hidden="true">☆</span> '+
+      links+'</ul>'+lesson+'</section><section class="card edu-reward"><h2 tabindex="-1"><span aria-hidden="true">☆</span> '+
       (earned?'Recompensa obtenida':'Recompensa al completar')+'</h2><div><strong>+'+(earned?course.benefit.points:20)+' puntos de score</strong><strong>−'+
       (earned?course.benefit.discount/100:1)+' pp en tasa</strong></div><small>En el próximo crédito · Beneficio de prueba</small></section></div></div>');
     const form=document.querySelector('#complete-activity');
     if(form) submit(form,async()=>{
-      education(path,await api('/education/activities/'+active.id+'/complete',{}));
+      const updated = await api('/education/activities/'+active.id+'/complete',{});
+      if (!form.isConnected) return;
+      const next = updated.activities.find(item=>!item.completed);
+      if (next) history.replaceState(null,'',path+'?actividad='+encodeURIComponent(next.id));
+      education(path,updated);
+      document.querySelector(next ? '.edu-lesson h3' : '.edu-reward h2')?.focus();
     });
   }
 
@@ -368,7 +391,10 @@ export function createViews({ api, shell, esc, money, date, pill, tag, confirmAc
         '</span><strong>'+ (Number.isFinite(item.cents) ? usd(item.cents) : '—')+
         (Number.isFinite(model?.score) ? ' · Score '+model.score : '')+'</strong></div>'+
         (item.reason ? '<p class="audit-meta">Motivo · '+esc(item.reason)+'</p>' : '')+
-        '<div class="audit-section"><h3>Variables, pesos y SHAP</h3>'+evaluated+modelSummary+'</div>'+
+        (item.state === 'BLOQUEADO_FRAUDE'
+          ? '<div class="fraud-summary"><strong>Bloqueo anterior al scoring</strong>'+
+            '<p>La coincidencia en el registro académico impidió consultar fuentes y calcular el score.</p></div>'
+          : '<div class="audit-section"><h3>Variables, pesos y SHAP</h3>'+evaluated+modelSummary+'</div>')+
         '<div class="audit-section"><h3>Integridad de la decisión</h3><div class="audit-integrity">'+
         '<details><summary>Huella SHA-256 y firma Ed25519</summary><dl>'+
         cell('SHA-256','<code>'+esc(decision.hash)+'</code>')+cell('Ed25519','<code>'+esc(decision.signature)+'</code>')+

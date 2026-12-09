@@ -267,6 +267,7 @@ function credits(path,items) {
     '<span class="credit-meta">'+appNumber(row)+' · '+esc(shortDate(row.created))+'</span>'+dotPill(row.state)+'</a>').join('');
   const retry = item && ['PENDIENTE_DATOS','EN_EVALUACION'].includes(item.state);
   const approved = item?.state === 'APROBADO';
+  const blocked = item?.state === 'BLOQUEADO_FRAUDE';
   const term = item?.term ?? 6;
   const rate = item?.rate ?? 1800;
   const score = item?.evaluation?.score ?? item?.score;
@@ -274,8 +275,10 @@ function credits(path,items) {
       '<div class="result-top"><span class="muted">Solicitud '+appNumber(item)+'</span>'+dotPill(item.state)+'</div>'+
       '<p class="amount-big">'+money.format(item.cents/100).replace('USD','').trim().replace(/^/,'$')+' <small>USD</small></p>'+
       (approved ? '<p class="approved-line">'+icon('check',18)+'<span>Tu crédito fue aprobado</span></p>' : '')+
-      '<dl class="rows"><div><dt>Score crediticio</dt><dd>'+(score != null ? esc(score)+' / 850' : '—')+'</dd></div></dl>'+
-      '<p class="muted note">'+esc(approved ? 'Evaluación automática favorable · Datos de prueba.' : (item.reason || 'Evaluación en curso.'))+'</p>'+
+      (blocked ? '<div class="fraud-summary"><strong>Solicitud detenida por seguridad</strong>'+
+        '<p>La verificación del documento detuvo esta solicitud antes de calcular el score. El desembolso está deshabilitado.</p></div>' :
+        '<dl class="rows"><div><dt>Score crediticio</dt><dd>'+(score != null ? esc(score)+' / 850' : '—')+'</dd></div></dl>')+
+      (blocked ? '' : '<p class="muted note">'+esc(approved ? 'Evaluación automática favorable · Datos de prueba.' : (item.reason || 'Evaluación en curso.'))+'</p>')+
       (item.loanId ? '<div id="loan-summary"></div>' : '')+
       (retry ? '<form id="retry"><p class="message" role="status"></p><button>Reintentar evaluación</button></form>' : '')+'</section>'+
       (approved ? '<section class="card"><h2>Condiciones de tu crédito</h2><dl class="rows">'+
@@ -367,28 +370,34 @@ function detail(path,item) {
       '</td><td><span class="p05-badge '+(available?'p05-good':'p05-pending')+'">'+esc(label)+'</span></td>'+
       '<td title="'+esc([source.provider,source.protocol,source.validUntil && 'Vigente hasta '+date.format(new Date(source.validUntil))].filter(Boolean).join(' · '))+'">'+esc(observed)+'</td></tr>';
   }).join('');
+  const blocked = item.state === 'BLOQUEADO_FRAUDE';
   const manual = item.state === 'REVISION_MANUAL' && evaluation?.score != null && !evaluation.fraud?.matched;
   const stat = (label,value,note,modifier='') => '<section class="card p05-stat"><span>'+label+'</span><strong class="'+modifier+
     '">'+value+'</strong><small>'+note+'</small></section>';
   const risk = evaluation?.risk ? 'Riesgo '+esc(evaluation.risk.toLowerCase()) : 'Riesgo sin determinar';
   const model = evaluation?.version ? ' · Modelo '+esc(evaluation.version) : '';
   const fraud = evaluation?.fraud;
-  shell(path,'<div class="p05"><div class="heading p05-heading"><div><h1>Evaluación crediticia</h1><p><a href="/analista/solicitudes" data-route>Solicitud '+tag(item.id)+'</a> · '+date.format(new Date(item.created))+'</p></div>'+pill(item.state)+'</div>'+
-    '<div class="p05-stats">'+stat('Score crediticio',evaluation?.score == null ? '—' : esc(evaluation.score)+' / 850',risk+model,'p05-score')+
+  const fraudNotice = blocked ? '<section class="card fraud-summary"><h2>Bloqueo preventivo por fraude</h2>'+
+    '<p>La identidad coincidió con un patrón del registro académico. La solicitud quedó bloqueada antes del scoring y del desembolso.</p></section>' : '';
+  shell(path,'<div class="p05"><div class="heading p05-heading"><div><h1>Evaluación crediticia</h1><p><a href="/analista/solicitudes" data-route>Solicitud '+tag(item.id)+'</a> · '+date.format(new Date(item.created))+'</p></div>'+pill(item.state)+'</div>'+fraudNotice+
+    '<div class="p05-stats">'+stat('Score crediticio',evaluation?.score == null ? '—' : esc(evaluation.score)+' / 850',blocked ? 'Evaluación detenida' : risk+model,'p05-score')+
     stat('Monto solicitado',new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(item.cents/100),'USD · '+esc(labels[item.state] || item.state))+
     stat('Identidad recuperada',esc(item.identity),'Identidad de prueba','p05-identity')+'</div>'+
     '<div class="evaluation-grid p05-grid"><div><section class="card"><div class="heading"><h2>Explicabilidad del modelo</h2><small>SHAP · log-odds</small></div>'+
     (metrics?'<p class="p05-desc">Contribución de cada fuente a la elegibilidad</p>'+metrics+
       '<div class="p05-model"><span>Valor base: '+signed(evaluation.base)+'</span><strong>Salida del modelo: '+signed(evaluation.logOdds)+'</strong></div>'+
       (evaluation.benefit?.points?'<p class="p05-desc">Bonificación educativa: +'+evaluation.benefit.points+' puntos.</p>':''):
-      '<p>'+(fraud?.matched?'Evaluación detenida por coincidencia de fraude.':'Scoring no disponible.')+'</p>')+
+      '<p>'+(blocked?'No se calculó un score ni contribuciones SHAP.':'Scoring no disponible.')+'</p>')+
     '</section><section class="card p05-sources"><h2>Fuentes de información</h2>'+
-    (rows?'<div class="table-scroll" tabindex="0" aria-label="Fuentes de información"><table><thead><tr><th scope="col">Fuente</th><th scope="col">Valor normalizado</th><th scope="col">Estado</th><th scope="col">Consulta</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>Sin evidencia de fuentes.</p>')+
+    (rows?'<div class="table-scroll" tabindex="0" aria-label="Fuentes de información"><table><thead><tr><th scope="col">Fuente</th><th scope="col">Valor normalizado</th><th scope="col">Estado</th><th scope="col">Consulta</th></tr></thead><tbody>'+rows+'</tbody></table></div>':(blocked ? '<p>Las fuentes externas no se consultaron.</p>' : '<p>Sin evidencia de fuentes.</p>'))+
     '</section></div><div><section class="card"><h2>Evidencia de identidad</h2><div class="p05-document"><span aria-hidden="true">▤</span><div><strong>Documento de identidad</strong><small>Archivo de prueba</small></div></div>'+
     '<dl class="p05-document-data"><div><dt>Identidad</dt><dd>'+esc(item.identity)+'</dd></div><div><dt>País emisor</dt><dd>Bolivia (demo)</dd></div></dl>'+
     '<h3>Detección de fraude</h3><span class="p05-badge '+(fraud?(fraud.matched?'p05-danger':'p05-good'):'p05-pending')+'">'+
     (fraud?(fraud.matched?'Coincidencia detectada':'Sin coincidencia'):'Sin resultado registrado')+'</span>'+
-    '<p class="p05-desc p05-fraud-note">'+(fraud?'Comparación local con patrones sintéticos.':'Este expediente no tiene evidencia de fraude registrada.')+'</p>'+
+    '<p class="p05-desc p05-fraud-note">'+(fraud?'Comparación local con retratos sintéticos del entorno académico.':'Este expediente no tiene evidencia de fraude registrada.')+'</p>'+
+    (Number.isFinite(fraud?.distance) && Number.isFinite(fraud?.threshold) ? '<dl class="p05-document-data fraud-metrics">'+
+      '<div><dt>Distancia del patrón</dt><dd>'+fraud.distance.toFixed(4)+'</dd></div>'+
+      '<div><dt>Umbral de coincidencia</dt><dd>'+fraud.threshold.toFixed(4)+'</dd></div></dl>' : '')+
     '</section><section class="card"><h2>'+(manual?'Decisión manual':'Decisión registrada')+'</h2><p class="p05-desc">'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
     (manual?'<form id="decision"><label for="reason">Motivo de la decisión</label><textarea id="reason" required minlength="3" maxlength="500" rows="2" placeholder="Escribe la justificación..."></textarea>'+
       '<p class="message" role="status"></p><div class="actions"><button class="secondary" value="RECHAZADO">Rechazar</button>'+

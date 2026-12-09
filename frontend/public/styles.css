@@ -702,3 +702,13 @@ progress { width: 100%; accent-color: var(--teal); }
 .confirmation-dialog h2 { margin: 0 0 10px; }
 .confirmation-dialog p { margin: 0 0 22px; color: var(--muted); }
 .confirmation-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+.fraud-summary { margin-block: 12px 16px; padding: 14px 16px; border: 1px solid #fecaca; border-radius: 8px; background: #fff5f5; color: #991b1b; }
+.fraud-summary h2 { margin: 0; }
+.fraud-summary p { margin: 6px 0 0; }
+.fraud-metrics { margin-bottom: 0; }
+.fund-view .fund-demo { white-space: normal; text-align: end; }
+.fund-view .fund-stale { color: #92400e; }
+@media (max-width: 720px) {
+  .fund-view .fund-demo { text-align: start; }
+}
