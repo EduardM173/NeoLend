@@ -12,6 +12,24 @@ const date = new Intl.DateTimeFormat('es-BO',{dateStyle:'medium',timeStyle:'shor
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pill = state => '<span class="pill '+esc(state)+'">'+esc(labels[state] || state)+'</span>';
 const tag = id => esc(id.slice(0,8).toUpperCase());
+const svg = (body,size=22) => '<svg class="icon" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+body+'</svg>';
+const paths = {
+  wallet:'<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  cap:'<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+  login:'<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>',
+  arrow:'<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  clipboard:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  briefcase:'<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+  trend:'<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>',
+  shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>'
+};
+const navIcons = { '/app/solicitar':'wallet', '/app/creditos':'file', '/app/aprender':'cap', '/analista/solicitudes':'clipboard',
+  '/cobranza/cartera':'briefcase', '/inversionistas/cartera':'trend', '/regulador/auditoria':'shield' };
+const icon = (name,size) => svg(paths[name],size);
 let user;
 let screen = 0;
 const navigation = {
@@ -35,22 +53,23 @@ function go(path,replace=false) {
   if (location.pathname+location.search !== path) history[replace ? 'replaceState' : 'pushState'](null,'',path);
   render();
 }
-function links(path) {
+function links(path,icons=false) {
   return navigation[user.role].links.map(([href,label]) => '<a href="'+href+'" data-route'+
     (path.startsWith(href) || href==='/app/creditos'&&path.startsWith('/app/desembolso/') ||
-    href==='/cobranza/cartera'&&path.startsWith('/cobranza/prestamos/') ? ' aria-current="page"' : '')+'>'+label+'</a>').join('');
+    href==='/cobranza/cartera'&&path.startsWith('/cobranza/prestamos/') ? ' aria-current="page"' : '')+'>'+(icons ? icon(navIcons[href] || 'file')+'<span>'+label+'</span>' : label)+'</a>').join('');
 }
 function shell(path,content) {
   const nav = links(path);
+  const mobileNav = links(path,true);
   const role = navigation[user.role];
   root.innerHTML = '<div class="layout"><aside class="sidebar">'+brand+'<nav aria-label="Menú principal">'+nav+
     '</nav><div class="profile"><strong>'+role.profile+'</strong><small>'+
     esc(user.email)+'</small><button class="neutral" id="logout">Cerrar sesión</button></div></aside>'+
     '<div class="workspace"><header class="top">'+brand+'<span>'+role.top+
-    '</span><button class="neutral mobile-logout" id="mobile-logout">Salir</button></header><main tabindex="-1">'+content+
-    '</main><nav class="bottom" aria-label="Menú móvil">'+nav+'</nav></div></div>';
+    '</span><button class="neutral mobile-logout" id="mobile-logout" aria-label="Cerrar sesión" title="Cerrar sesión">'+icon('login',24)+'</button></header><main tabindex="-1">'+content+
+    '</main><nav class="bottom" aria-label="Menú móvil">'+mobileNav+'</nav></div></div>';
   for (const button of [document.querySelector('#logout'),document.querySelector('#mobile-logout')]) {
-    button.onclick = async () => { try { await api('/logout',{}); user = null; go('/login'); } catch (error) { button.textContent = error.message; } };
+    button.onclick = async () => { try { await api('/logout',{}); user = null; go('/login'); } catch (error) { button.title = error.message; button.setAttribute('aria-label',error.message); } };
   }
 }
 function login(register=false) {
@@ -82,14 +101,23 @@ function login(register=false) {
     finally { button.disabled = false; }
   };
 }
+function hero(title,subtitle) {
+  return '<header class="page-hero"><h1>'+title+'</h1><p>'+subtitle+'</p></header>';
+}
 function request(path) {
-  shell(path,'<h1>Solicita tu crédito</h1><div class="request-grid"><section class="card"><form id="request-form">'+
-    '<label for="amount">Monto solicitado (USD)</label><input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required>'+
-    '<label id="document-label" for="document">Documento de identidad</label><div class="upload"><div class="upload-control">'+
+  shell(path,hero('Solicita tu crédito','Solo necesitas tu documento de identidad.')+'<div class="request-grid"><form id="request-form" class="request-form">'+
+    '<section class="card"><label for="amount">Monto solicitado (USD)</label><div class="amount-field"><span aria-hidden="true">$</span>'+
+    '<input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" aria-describedby="amount-help" required></div>'+
+    '<small id="amount-help">Hasta USD 500: evaluación automática si eres elegible.</small></section>'+
+    '<section class="card"><h2 id="document-label">Documento de identidad</h2><p class="muted card-sub">Sube una imagen de tu documento.</p>'+
+    '<label class="dropzone" for="document">'+
     '<input type="file" id="document" accept=".txt,text/plain" aria-labelledby="document-label" aria-required="true" aria-describedby="document-help file-name">'+
-    '<label class="upload-button" for="document">Seleccionar archivo</label><span id="file-name" aria-live="polite">Ningún archivo seleccionado</span></div>'+
-    '<small id="document-help">Usa un archivo ficticio de NeoLend.</small></div><p class="message" role="status"></p>'+
-    '<button type="submit">Solicitar crédito</button></form></section><section class="card demo"><h2>Documentos demo</h2>'+
+    icon('upload',32)+'<span class="upload-button">Subir documento</span><span id="file-name" aria-live="polite">Seleccionar archivo</span></label>'+
+    '<small id="document-help">Usa un archivo ficticio en este entorno de prueba.</small></section>'+
+    '<p class="message" role="status"></p>'+
+    '<button type="submit" class="primary-wide">'+icon('arrow',20)+'<span>Solicitar crédito</span></button>'+
+    '<p class="secure-note">'+icon('lock',16)+'<span>Tus datos se procesan de forma protegida</span></p></form>'+
+    '<section class="card demo"><h2>Documentos demo</h2>'+
     '<ul><li><a href="/demo/ALBA-450.txt">Alba Vargas</a></li><li><a href="/demo/DIEGO-750.txt">Diego Rojas</a></li>'+
     '<li><a href="/demo/LUCIA-BAJO.txt">Lucía Flores</a></li><li><a href="/demo/MATEO-SIN-BURO.txt">Mateo Salas</a></li>'+
     '<li><a href="/demo/INES-FRAUDE.txt">Inés Vega</a></li></ul></section></div>');
@@ -101,8 +129,8 @@ function request(path) {
   form.oninput = () => { key = crypto.randomUUID(); };
   documentInput.onchange = () => {
     const file = documentInput.files[0];
-    fileName.textContent = file?.name || 'Ningún archivo seleccionado';
-    fileLabel.textContent = file ? 'Cambiar archivo' : 'Seleccionar archivo';
+    fileName.textContent = file?.name || 'Seleccionar archivo';
+    fileLabel.textContent = file ? 'Cambiar documento' : 'Subir documento';
     message(form,'');
   };
   form.onsubmit = async event => {
@@ -134,22 +162,45 @@ function record(item) {
     '<div><dt>Puntaje</dt><dd>'+esc(item.evaluation?.score ?? item.score ?? '—')+'</dd></div>'+
     (item.evaluation ? '<div><dt>Riesgo</dt><dd>'+esc(item.evaluation.risk ?? '—')+'</dd></div>' : '')+'</dl>';
 }
+const appNumber = item => 'NL-'+tag(item.id);
+const shortDate = value => new Intl.DateTimeFormat('es-BO',{day:'2-digit',month:'short',year:'numeric',timeZone:'America/La_Paz'}).format(new Date(value)).replace(/\./g,'').replace(/ de /g,' ');
+const dotPill = state => pill(state).replace('class="pill ','class="pill dot ');
+function firstInstallment(item) {
+  const term = item.term ?? 6;
+  const rate = item.rate ?? 1800;
+  const principal = Math.floor(item.cents/term)+(item.cents%term ? 1 : 0);
+  const interest = Math.floor((item.cents*rate+60000)/120000);
+  return principal+interest;
+}
 function credits(path,items) {
   const id = new URLSearchParams(location.search).get('id') || items[0]?.id;
   const item = items.find(row => row.id === id);
   const list = items.map(row => '<a class="credit-row" href="/app/creditos?id='+esc(row.id)+'" data-route'+
     (row.id === id ? ' aria-current="true"' : '')+'>'+
-    '<span><strong>'+money.format(row.cents/100)+'</strong><small>'+date.format(new Date(row.created))+'</small></span>'+pill(row.state)+'</a>').join('');
+    '<span class="credit-meta">'+appNumber(row)+' · '+esc(shortDate(row.created))+'</span>'+dotPill(row.state)+'</a>').join('');
   const retry = item && ['PENDIENTE_DATOS','EN_EVALUACION'].includes(item.state);
-  const resultCard = item ? '<section class="card" id="application-result" tabindex="-1"><div class="heading"><h2>Solicitud '+tag(item.id)+'</h2>'+pill(item.state)+'</div>'+record(item)+
-      '<p>'+esc(item.reason || 'Evaluación en curso.')+'</p>'+
-      (item.state === 'APROBADO' ? '<p class="muted">Condiciones académicas previstas · '+(item.term??6)+' cuotas mensuales · '+
-        ((item.rate??1800)/100).toFixed(2)+' % tasa nominal anual.</p><a class="button" href="/app/desembolso/'+esc(item.id)+'" data-route>Elegir desembolso</a>' : '')+
+  const approved = item?.state === 'APROBADO';
+  const term = item?.term ?? 6;
+  const rate = item?.rate ?? 1800;
+  const score = item?.evaluation?.score ?? item?.score;
+  const resultCard = item ? '<div id="application-result" class="result-col" tabindex="-1"><section class="card result-card">'+
+      '<div class="result-top"><span class="muted">Solicitud '+appNumber(item)+'</span>'+dotPill(item.state)+'</div>'+
+      '<p class="amount-big">'+money.format(item.cents/100).replace('USD','').trim().replace(/^/,'$')+' <small>USD</small></p>'+
+      (approved ? '<p class="approved-line">'+icon('check',18)+'<span>Tu crédito fue aprobado</span></p>' : '')+
+      '<dl class="rows"><div><dt>Score crediticio</dt><dd>'+(score != null ? esc(score)+' / 850' : '—')+'</dd></div></dl>'+
+      '<p class="muted note">'+esc(approved ? 'Evaluación automática favorable · Datos de prueba.' : (item.reason || 'Evaluación en curso.'))+'</p>'+
       (item.loanId ? '<div id="loan-summary"></div>' : '')+
-      (retry ? '<form id="retry"><p class="message" role="status"></p><button>Reintentar evaluación</button></form>' : '')+'</section>' :
+      (retry ? '<form id="retry"><p class="message" role="status"></p><button>Reintentar evaluación</button></form>' : '')+'</section>'+
+      (approved ? '<section class="card"><h2>Condiciones de tu crédito</h2><dl class="rows">'+
+        '<div><dt>Monto aprobado</dt><dd>'+money.format(item.cents/100).replace('USD','').trim().replace(/^/,'$')+'</dd></div>'+
+        '<div><dt>Plazo</dt><dd>'+term+' meses</dd></div>'+
+        '<div><dt>Tasa nominal anual</dt><dd>'+(rate/100).toFixed(2)+' %</dd></div>'+
+        '<div><dt>Primera cuota estimada</dt><dd>$'+(firstInstallment(item)/100).toFixed(2)+'</dd></div></dl>'+
+        '<p class="muted note divided">Condiciones académicas de demostración.</p></section>'+
+        '<a class="button primary-wide" href="/app/desembolso/'+esc(item.id)+'" data-route>'+icon('arrow',20)+'<span>Elegir desembolso</span></a>' : '')+'</div>' :
       '<section class="card" id="application-result"><p>Selecciona una solicitud de la lista para ver su resultado.</p></section>';
-  shell(path,'<h1>Mis créditos</h1>'+(items.length ? '<div class="request-grid credits-grid">'+resultCard+
-    '<section class="card credit-list"><h2>Solicitudes</h2>'+list+'</section></div>' :
+  shell(path,hero('Mis créditos','Consulta de solicitudes')+(items.length ? '<div class="request-grid credits-grid">'+resultCard+
+    '<section class="card credit-list"><h2>Mis solicitudes</h2>'+list+'</section></div>' :
     '<section class="card"><p>Aún no tienes solicitudes.</p><a class="button" href="/app/solicitar" data-route>Solicitar crédito</a></section>'));
   views.showLoan(item);
   if (item && location.search && matchMedia('(max-width: 720px)').matches) {
