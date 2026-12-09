@@ -18,7 +18,7 @@ const navigation = {
   solicitante: { profile:'Solicitante', top:'Crédito digital', area:'app', links:[['/app/solicitar','Solicitar'],['/app/creditos','Créditos'],['/app/aprender','Aprender']] },
   analista: { profile:'Analista de riesgo', top:'Análisis de crédito', area:'analista', links:[['/analista/solicitudes','Solicitudes']] },
   gestor: { profile:'Gestor de cobranza', top:'Cobranza', area:'cobranza', links:[['/cobranza/cartera','Cartera']] },
-  inversionista: { profile:'Inversionista', top:'Inversiones', area:'inversionistas', links:[['/inversionistas/cartera','Mi fondo']] },
+  inversionista: { profile:'Inversionista', top:'Cartera del fondo', area:'inversionistas', links:[['/inversionistas/cartera','Cartera del fondo']] },
   regulador: { profile:'Regulador', top:'Cumplimiento', area:'regulador', links:[['/regulador/auditoria','Auditoría']] }
 };
 async function api(path,data,key) {
@@ -47,7 +47,8 @@ function shell(path,content) {
     '</nav><div class="profile"><strong>'+role.profile+'</strong><small>'+
     esc(user.email)+'</small><button class="neutral" id="logout">Cerrar sesión</button></div></aside>'+
     '<div class="workspace"><header class="top">'+brand+'<span>'+role.top+
-    '</span><button class="neutral mobile-logout" id="mobile-logout">Salir</button></header><main tabindex="-1">'+content+
+    '</span>'+(user.role==='inversionista'?'<div class="fund-top-note"><small>Entorno de prueba</small><b aria-hidden="true">IF</b></div>':'')+
+    '<button class="neutral mobile-logout" id="mobile-logout">Salir</button></header><main tabindex="-1">'+content+
     '</main><nav class="bottom" aria-label="Menú móvil">'+nav+'</nav></div></div>';
   for (const button of [document.querySelector('#logout'),document.querySelector('#mobile-logout')]) {
     button.onclick = async () => { try { await api('/logout',{}); user = null; go('/login'); } catch (error) { button.textContent = error.message; } };

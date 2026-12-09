@@ -170,22 +170,67 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
     },'¿Confirmas '+label.toLowerCase()+' en el entorno académico?'));
   }
 
+  function fundChart(projection, overdue) {
+    const month = new Intl.DateTimeFormat('es-BO',{month:'short',year:'numeric',timeZone:'UTC'});
+    const periods = new Map();
+    if (overdue) periods.set('Vencido',overdue);
+    for (const row of projection) {
+      const value = row.amount - (row.date===today()?overdue:0);
+      const label = month.format(new Date(row.date));
+      if (value > 0) periods.set(label,(periods.get(label)||0)+value);
+    }
+    if (!periods.size) return '<p class="muted">Sin cuotas pendientes.</p>';
+    const points = [...periods];
+    const width = Math.max(960, points.length*95+100);
+    const maximum = Math.max(...periods.values());
+    const unit = 10 ** Math.floor(Math.log10(maximum/3));
+    const step = Math.ceil(maximum/(3*unit))*unit;
+    const top = step*3;
+    const marks = points.map(([label,value],i)=>{
+      const x = 94+i*(width-136)/Math.max(1,points.length-1);
+      return {label,value,x,y:148-122*value/top};
+    });
+    const line = marks.map(p=>p.x+','+p.y).join(' ');
+    const grid = [0,1,2,3].map(i=>{
+      const y=148-i*122/3;
+      return '<path d="M72 '+y+' H'+(width-15)+'" class="fund-gridline"/><text x="7" y="'+(y+4)+'">'+dollars(i*step).replace(/\.00$/,'')+'</text>';
+    }).join('');
+    const labels = marks.map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="3.5" class="fund-point"><title>'+esc(p.label)+': '+dollars(p.value)+
+      '</title></circle><text text-anchor="middle" x="'+p.x+'" y="'+(p.y-10)+'" class="fund-value">'+dollars(p.value).replace(/\.00$/,'')+
+      '</text><text text-anchor="middle" x="'+p.x+'" y="169">'+esc(p.label)+'</text>').join('');
+    const alternative = marks.map(p=>p.label+': '+dollars(p.value)).join('; ');
+    return '<div class="fund-plot" tabindex="0" aria-label="Flujo de caja proyectado"><svg viewBox="0 0 '+width+' 180" role="img" aria-label="'+esc(alternative)+'">'+grid+
+      '<polygon class="fund-area" points="'+marks[0].x+',148 '+line+' '+marks.at(-1).x+',148"/>'+
+      '<polyline class="fund-line" points="'+line+'"/>'+labels+'</svg></div>';
+  }
+
   function fundMarkup(info) {
-    const max=Math.max(1,...info.projection.map(row=>row.amount));
-    const chart=info.projection.map(row=>'<div class="cash-row"><span>'+short(row.date)+'</span><div class="cash-track"><span style="width:'+
-      (100*row.amount/max).toFixed(2)+'%"></span></div><strong>'+usd(row.amount)+'</strong></div>').join('');
-    const segments=info.segments.map(row=>[esc(row.risk),usd(row.balance),usd(row.overdue),
-      row.balance?((100*row.overdue/row.balance).toFixed(1)+' %'):'N/D']);
-    return '<p class="muted">'+esc(info.fund.name)+' · '+date.format(new Date(info.updated))+
-      '</p><section class="card evaluation-head"><dl class="facts">'+cell('TIR anualizada',info.irr==null?'N/D':(100*info.irr).toFixed(2)+' %')+
-      cell('Exposición total',usd(info.balance))+'</dl><p class="muted">TIR calculada con desembolsos y cobros registrados.</p></section>'+
-      '<section class="card evaluation-head"><h2>Flujo de caja proyectado</h2>'+(chart||'<p>Sin cuotas pendientes.</p>')+
-      '</section><section class="card"><h2>Morosidad y exposición por segmento de riesgo</h2>'+
-      table(['Riesgo','Exposición','Saldo vencido','Morosidad'],segments)+'</section>';
+    const overdue = info.segments.reduce((sum,row)=>sum+row.overdue,0);
+    const percentage=(part,total)=>total?100*part/total:0;
+    const rate=(part,total)=>percentage(part,total).toFixed(2)+' %';
+    const segments = [['Bajo','low'],['Medio','medium'],['Alto','high']].map(([name,tone])=>{
+      const data=info.segments.find(row=>row.risk===name);
+      return {name,tone,balance:data?.balance||0,overdue:data?.overdue||0};
+    });
+    const arrears=segments.map(row=>'<li><div><strong>Riesgo '+row.name.toLowerCase()+'</strong><span>'+
+      (row.balance?rate(row.overdue,row.balance):'N/D')+' · '+dollars(row.overdue)+' / '+dollars(row.balance)+
+      '</span></div><div class="fund-track"><i class="'+row.tone+'" style="width:'+percentage(row.overdue,row.balance)+'%"></i></div></li>').join('');
+    const stack=segments.map(row=>'<i class="'+row.tone+'" style="width:'+percentage(row.balance,info.balance)+'%"></i>').join('');
+    const exposure=segments.map(row=>'<li><div><span><i class="'+row.tone+'"></i>'+row.name+'</span><strong>'+dollars(row.balance)+
+      ' · '+rate(row.balance,info.balance)+'</strong></div></li>').join('');
+    return '<div class="p05 fund-view"><div class="heading p05-heading"><div><h1>Cartera del fondo</h1><p>'+esc(info.fund.name)+' · Actualizado: '+
+      date.format(new Date(info.updated))+'</p></div><small class="fund-demo">◷ Datos de prueba</small></div><div class="p05-stats">'+
+      collectionStat('TIR anualizada',info.irr==null?'N/D':(100*info.irr).toFixed(2)+' %',info.irr==null?'Sin una TIR válida para los flujos históricos':'Calculada con flujos registrados')+
+      collectionStat('Exposición total',dollars(info.balance),'Saldo pendiente · USD','p05-score')+
+      collectionStat('Morosidad total',info.balance?rate(overdue,info.balance):'N/D',dollars(overdue)+' de saldo vencido','collection-rate')+
+      '</div><section class="card fund-chart"><div class="heading"><h2>Flujo de caja proyectado</h2><small>Cuotas pendientes · USD</small></div>'+
+      fundChart(info.projection,overdue)+'</section><div class="fund-lower"><section class="card"><h2>Morosidad por segmento</h2><ul class="fund-list">'+
+      arrears+'</ul></section><section class="card"><h2>Exposición al riesgo</h2><div class="fund-track fund-stack" aria-hidden="true">'+stack+
+      '</div><ul class="fund-list fund-legend">'+exposure+'</ul></section></div></div>';
   }
 
   function investor(path, info, guard) {
-    shell(path,'<h1>Cartera de inversiones</h1><div id="fund-metrics">'+fundMarkup(info)+'</div>');
+    shell(path,'<div id="fund-metrics">'+fundMarkup(info)+'</div>');
     const content = document.querySelector('#fund-metrics');
     async function refresh() {
       if (!guard()) return;

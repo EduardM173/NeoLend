@@ -243,3 +243,35 @@ progress { width: 100%; accent-color: var(--teal); }
 .collection-log li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .collection-log small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .collection-report { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+
+.fund-chart { margin-bottom: 16px; }
+.fund-chart h2 { margin: 0; }
+.fund-plot { overflow-x: auto; }
+.fund-plot svg { display: block; width: 100%; min-width: 640px; height: 192px; }
+.fund-plot text { fill: var(--muted); font: 11px system-ui,sans-serif; }
+.fund-gridline { fill: none; stroke: #dce5ef; stroke-dasharray: 4 4; }
+.fund-area { fill: #0f766e1b; }
+.fund-line { stroke: var(--teal); stroke-width: 2.5; fill: none; }
+.fund-point, .fund-plot .fund-value { fill: var(--teal); font-weight: 650; }
+.fund-lower { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:16px; }
+.fund-list { list-style:none; padding:0; margin:0; display:grid; gap:12px; font-size:12px; }
+.fund-list li >div:first-child { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; margin-bottom:5px; }
+.fund-track { display:flex; height:8px; overflow:hidden; border-radius:8px; background:#dfe6ef; }
+.fund-track i { display:block; height:100%; flex-shrink:0; }
+.fund-stack { height:16px; margin-bottom:16px; }
+.fund-view .low { background:#0f766e; }
+.fund-view .medium { background:#b45309; }
+.fund-view .high { background:#b91c1c; }
+.fund-legend span i { display:inline-block; width:10px; height:10px; margin-right:10px; border-radius:2px; }
+.fund-demo { white-space:nowrap; }
+.layout:has(.fund-view) .sidebar nav { margin-top: 18px; }
+.layout:has(.fund-view) .sidebar nav::before { content:'INVERSIÓN'; color:#adc1d4; font-size:11px; font-weight:700; letter-spacing:.09em; margin:0 12px 5px; }
+.layout:has(.fund-view) .sidebar nav a[aria-current] { background:var(--teal); box-shadow:none; }
+.layout:has(.fund-view) .sidebar { min-height:100vh; min-height:100dvh; }
+@media(max-width:720px) {
+  .fund-lower { grid-template-columns:minmax(0,1fr); }
+  .fund-chart .heading { flex-wrap:wrap; }
+}
+.fund-top-note { display:flex; align-items:center; gap:12px; }
+.fund-top-note b { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:#dcefeb; color:var(--teal); }
+@media(max-width:720px) { .fund-top-note { display:none; } }
