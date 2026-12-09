@@ -118,19 +118,21 @@ function request(path) {
     '<section class="card"><label for="amount">Monto solicitado (USD)</label><div class="amount-field"><span aria-hidden="true">$</span>'+
     '<input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" aria-describedby="amount-help" required></div>'+
     '<small id="amount-help">Hasta USD 500: evaluación automática si eres elegible.</small></section>'+
-    '<section class="card"><h2 id="document-label">Documento de identidad</h2><p class="muted card-sub">Sube una imagen de tu documento.</p>'+
+    '<section class="card"><h2 id="document-label">Documento de identidad</h2><p class="muted card-sub">Sube un documento de identidad de prueba.</p>'+
     '<label class="dropzone" for="document">'+
-    '<input type="file" id="document" accept=".txt,text/plain" aria-labelledby="document-label" aria-required="true" aria-describedby="document-help file-name">'+
+    '<input type="file" id="document" accept=".txt,.pdf,.png,text/plain,application/pdf,image/png" aria-labelledby="document-label" aria-required="true" aria-describedby="document-help file-name">'+
     icon('upload',32)+'<span class="upload-button">Subir documento</span><span id="file-name" aria-live="polite">Seleccionar archivo</span></label>'+
-    '<small id="document-help">Usa un archivo ficticio en este entorno de prueba.</small></section>'+
+    '<small id="document-help">Formatos de esta demo: TXT, PDF y PNG (hasta 4 KB).</small></section>'+
     '<p class="message" role="status"></p>'+
     '<button type="submit" class="primary-wide">'+icon('arrow',20)+'<span>Solicitar crédito</span></button>'+
     '<p class="secure-note">'+icon('lock',16)+'<span>Tus datos se procesan de forma protegida</span></p></form>'+
     '<section class="card demo"><h2>Documentos demo</h2>'+
-    '<ul><li><a href="/demo/ALBA-450.txt">Alba Vargas</a></li><li><a href="/demo/DIEGO-750.txt">Diego Rojas</a></li>'+
-    '<li><a href="/demo/LUCIA-BAJO.txt">Lucía Flores</a></li><li><a href="/demo/MATEO-SIN-BURO.txt">Mateo Salas</a></li>'+
-    '<li><a href="/demo/INES-FRAUDE.txt">Inés Vega</a></li>'+
-    (user.email==='aprendiz@neolend.demo'?'<li><a href="/demo/NORA-EDU.txt">Nora Méndez</a></li>':'')+'</ul></section></div>');
+    '<ul>'+[['ALBA-450','Alba Vargas'],['DIEGO-750','Diego Rojas'],['LUCIA-BAJO','Lucía Flores'],
+      ['MATEO-SIN-BURO','Mateo Salas'],['INES-FRAUDE','Inés Vega'],
+      ...(user.email==='aprendiz@neolend.demo' ? [['NORA-EDU','Nora Méndez']] : [])]
+      .map(([id,name])=>'<li>'+name+' · '+['txt','pdf','png'].map(format=>
+        '<a href="/demo/'+id+'.'+format+'" aria-label="'+name+' en '+format.toUpperCase()+'">'+format.toUpperCase()+'</a>').join(' · ')+'</li>')
+      .join('')+'</ul></section></div>');
   const form = document.querySelector('#request-form');
   const documentInput = form.querySelector('#document');
   const fileName = form.querySelector('#file-name');
@@ -147,7 +149,11 @@ function request(path) {
     event.preventDefault();
     const button = event.submitter;
     const file = documentInput.files[0];
-    if (!file || file.size > 4096) { message(form,'Selecciona un documento demo de hasta 4 KB.'); return; }
+    const format = file?.name.split('.').pop().toLowerCase();
+    if (!file?.size || file.size > 4096 || !['txt','pdf','png'].includes(format)) {
+      message(form,'Selecciona un documento demo TXT, PDF o PNG de hasta 4 KB.');
+      return;
+    }
     const current = screen;
     const amount = form.amount.value;
     button.disabled = true;
@@ -155,7 +161,8 @@ function request(path) {
     documentInput.disabled = true;
     message(form,'Consultando la evidencia de la solicitud…');
     try {
-      const result = await api('/applications',{amount,document:await file.text()},key);
+      const document = format === 'txt' ? await file.text() : btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));
+      const result = await api('/applications',{amount,document,format},key);
       if (current !== screen) return;
       history.pushState(null,'','/app/creditos?id='+encodeURIComponent(result.id));
       render();

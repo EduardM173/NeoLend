@@ -329,24 +329,73 @@ export function createViews({ api, shell, esc, money, date, pill, tag }) {
     });
   }
 
+  const auditLabels = {
+    CreditRequested:'Solicitud registrada', FraudChecked:'Fraude comprobado', ScoringCompleted:'Scoring completado',
+    ManualReviewRequested:'Enviada a revisión manual', CreditApproved:'Crédito aprobado', CreditRejected:'Crédito rechazado',
+    CreditBlocked:'Bloqueo por fraude', CreditPendingData:'Datos pendientes', DisbursementConfirmed:'Desembolso confirmado'
+  };
+  const auditTime = new Intl.DateTimeFormat('es-BO', {
+    hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23', timeZone:'America/La_Paz'
+  });
+  const auditEvent = type => auditLabels[type] || 'Evento registrado';
+  const auditNumber = (value, signed = false) => Number.isFinite(value)
+    ? (signed && value > 0 ? '+' : '') + value.toFixed(2) : '—';
+
+  function auditDetail(selected, decision) {
+    const item = decision.data;
+    const model = item.evaluation;
+    const sources = (model?.sources || []).map(source=>[
+      esc(source.name), auditNumber(source.feature), auditNumber(source.weight), auditNumber(source.contribution,true)
+    ]);
+    const evaluated = table(['Fuente','Entrada','Peso','SHAP'],sources,'Sin variables de scoring para esta decisión.');
+    const modelSummary = model ? '<p class="audit-meta">Modelo '+esc(model.version || '—')+
+      ' · Base '+auditNumber(model.base)+' · Salida '+auditNumber(model.logOdds,true)+' · SHAP en log-odds</p>' : '';
+    const timeline = selected.events.map(event=>{
+      const context = event.type === 'FraudChecked' ? (event.data.matched ? 'Coincidencia detectada' : 'Sin coincidencia') :
+        event.type === 'ScoringCompleted' && event.data.version ? 'Modelo '+event.data.version : event.actor;
+      return '<li><strong>'+esc(auditEvent(event.type))+'</strong><span>'+auditTime.format(new Date(event.occurredAt))+
+        ' · '+esc(context)+'</span></li>';
+    }).join('');
+    return {
+      summary:'<section class="card audit-decision" id="audit-detail"><div class="heading"><h2>Decisión '+tag(selected.id)+
+        '</h2>'+pill(item.state)+'</div><div class="audit-decision-meta"><span>Actor · '+esc(decision.actor)+
+        '</span><strong>'+ (Number.isFinite(item.cents) ? usd(item.cents) : '—')+
+        (Number.isFinite(model?.score) ? ' · Score '+model.score : '')+'</strong></div>'+
+        (item.reason ? '<p class="audit-meta">Motivo · '+esc(item.reason)+'</p>' : '')+
+        '<div class="audit-section"><h3>Variables, pesos y SHAP</h3>'+evaluated+modelSummary+'</div>'+
+        '<div class="audit-section"><h3>Integridad de la decisión</h3><div class="audit-integrity">'+
+        '<details><summary>Huella SHA-256 y firma Ed25519</summary><dl>'+
+        cell('SHA-256','<code>'+esc(decision.hash)+'</code>')+cell('Ed25519','<code>'+esc(decision.signature)+'</code>')+
+        '</dl></details><button type="button" id="verify">Verificar firma</button></div>'+status()+'</div></section>',
+      timeline:'<section class="card"><h2>Trazabilidad de eventos</h2><ol class="audit-timeline">'+timeline+'</ol></section>'
+    };
+  }
+
   function audit(path, data, selected) {
-    const rows=data.decisions.map(item=>[tag(item.aggregate),date.format(new Date(item.occurredAt)),esc(item.type),
-      esc(item.version || '—'),pill(item.state),'<a href="/regulador/auditoria?id='+esc(item.aggregate)+'" data-route>Ver trazabilidad</a>']);
+    const requested = new URLSearchParams(location.search).get('decision');
+    const decisions = data.decisions.filter(item=>item.aggregate===selected?.id);
+    const entry = decisions.find(item=>item.id===requested) || decisions[0];
+    const event = selected?.events.find(item=>item.id===entry?.id) || selected?.events.at(-1);
+    const detail = event ? auditDetail(selected,event) : null;
+    const rows=data.decisions.map(item=>[
+      '<a href="/regulador/auditoria?id='+esc(item.aggregate)+'&amp;decision='+esc(item.id)+'" data-route'+
+      (item.id===entry?.id ? ' aria-current="true"' : '')+' aria-label="Ver trazabilidad de '+tag(item.aggregate)+
+      ', '+esc(auditEvent(item.type))+'">'+tag(item.aggregate)+'</a>',
+      date.format(new Date(item.occurredAt)),esc(auditEvent(item.type)),esc(item.version || 'N/D'),pill(item.state)]);
     const reports=data.reports.map(item=>[esc(item.period),item.provisional?'Avance del período':'Cerrado',String(item.total),
-      item.verified?'Firma válida':'Firma inválida']);
+      '<span class="p05-badge '+(item.verified?'p05-good':'p05-danger')+'">'+(item.verified?'Firma válida':'Firma inválida')+'</span>']);
     const bias=data.bias.flatMap(item=>item.groups.map(group=>[esc(item.period),esc(item.version),esc(group.group),String(group.count),
       (100*group.approvalRate).toFixed(1)+' %',(100*item.gap).toFixed(1)+' p. p.']));
-    const events=selected?.events.map(event=>'<details class="operation"><summary>'+esc(event.type)+' · '+date.format(new Date(event.occurredAt))+
-      '</summary><p>'+esc(event.actor)+'</p><p>SHA-256</p><code>'+esc(event.hash)+'</code><p>Firma Ed25519</p><code>'+
-      esc(event.signature)+'</code><pre>'+esc(JSON.stringify(event.data,null,2))+'</pre></details>').join('');
-    const detail=selected?
-      '<section class="card evaluation-head"><div class="heading"><h2>Expediente '+tag(selected.id)+'</h2><button id="verify">Verificar firma</button></div>'+
-      status()+events+'</section>':'';
-    shell(path,'<h1>Auditoría regulatoria</h1>'+detail+'<section class="card evaluation-head"><h2>Decisiones</h2>'+
-      table(['Expediente','Fecha','Evento','Modelo','Estado','Detalle'],rows)+'</section>'+
-      '<section class="card evaluation-head"><h2>Reportes regulatorios</h2>'+table(['Período','Tipo','Decisiones','Firma'],reports)+
-      '</section><section class="card"><h2>Auditoría mensual de sesgo</h2><p class="muted">Grupos y resultados de una muestra académica.</p>'+
-      table(['Período','Modelo','Grupo','Muestra','Aprobación','Brecha'],bias)+'</section>');
+    const reportsPanel = '<section class="card audit-reports"><h2>Reportes regulatorios</h2>'+
+      table(['Período','Tipo','Decisiones','Firma'],reports,'Sin reportes generados.')+
+      '<div class="audit-section"><h3>Auditoría mensual de sesgo</h3>'+
+      table(['Período','Modelo','Grupo','Muestra','Aprobación','Brecha'],bias,'Sin resultados disponibles.')+'</div></section>';
+    shell(path,'<div class="p05 audit-view"><header class="heading p05-heading"><div><h1>Auditoría regulatoria</h1>'+
+      '<p>Consulta de decisiones y verificación de integridad · Entorno de prueba</p></div></header>'+
+      '<section class="card p05-sources audit-decisions"><h2>Decisiones de crédito</h2>'+
+      table(['Expediente','Fecha','Tipo','Versión del modelo','Estado'],rows)+'</section>'+
+      (detail ? '<div class="audit-grid">'+detail.summary+'<aside>'+detail.timeline+reportsPanel+'</aside></div>' : reportsPanel)+'</div>');
+    if (requested) document.querySelector('#audit-detail')?.scrollIntoView({ block:'start' });
     const button=document.querySelector('#verify');
     if(button) button.onclick=async()=>{
       const notice=button.closest('section').querySelector('[role=status]');

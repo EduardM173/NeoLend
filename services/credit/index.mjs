@@ -7,6 +7,7 @@ import { encryptedStorage, secret } from '../../storage/secrets.mjs';
 import { demoIdentities, demoPortraits, uuidPattern } from '../../shared/fixtures.mjs';
 import { callService, principal } from '../../shared/service-client.mjs';
 import { createAudit } from './audit.mjs';
+import { demoDocument, documentTypes, identifyDocument } from './demo-documents.mjs';
 
 const { encrypt, decrypt } = encryptedStorage('credit');
 const indexKey = secret('credit-index.key', () => Buffer.from(token(), 'hex'));
@@ -190,14 +191,13 @@ async function apply(req, user) {
   const started = performance.now();
   const input = await body(req);
   const cents = amount(input.amount);
-  const parsed = typeof input.document === 'string' && /^NEOLEND DEMO BO\r?\n([A-Z0-9-]+)(?:\r?\nRETRATO ([0-9a-f]{32}))?\r?\n?$/.exec(input.document);
-  const fixture = parsed?.[1];
-  if (!fixture || !Object.hasOwn(demoIdentities, fixture)) fail(422, 'Carga un documento de identidad demo válido.');
-  const portrait = parsed[2] ?? demoPortraits[fixture];
+  const identity = identifyDocument(input.document, input.format);
+  if (!identity) fail(422, 'Carga un documento demo válido en TXT, PDF o PNG.');
+  const { fixture, portrait } = identity;
   if (portrait !== demoPortraits[fixture]) fail(422, 'El retrato no coincide con el documento académico emitido.');
   const request = req.headers['idempotency-key'];
   if (typeof request !== 'string' || !uuidPattern.test(request)) fail(422, 'Identificador de envío inválido.');
-  const documentHash = digest(input.document);
+  const documentHash = digest(input.format === 'pdf' || input.format === 'png' ? Buffer.from(input.document, 'base64') : input.document);
   const fingerprint = createHmac('sha256', indexKey).update(JSON.stringify([cents, fixture, documentHash])).digest('hex');
   const row = await atomic(async client => {
     await lock(client, 'account', user.id);
@@ -212,7 +212,7 @@ async function apply(req, user) {
       documentHash, state: 'EN_EVALUACION' };
     await client.query('INSERT INTO applications VALUES ($1, $2, $3, $4, $5)',
       [item.id, person, user.id, request, fingerprint]);
-    await append(client, item, 'CreditRequested', user.id, { ...item, document: input.document });
+    await append(client, item, 'CreditRequested', user.id, { ...item, document: input.document, ...(input.format && { documentFormat: input.format }) });
     return find(client, item.id);
   });
   return completeScoring(row, user, started);
@@ -288,10 +288,10 @@ async function route(req, res, path) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(readFileSync(new URL('../../frontend/public/index.html', import.meta.url)));
     return;
   }
-  const demo = method === 'GET' && /^\/demo\/([A-Z0-9-]+)\.txt$/.exec(path);
-  if (demo && Object.hasOwn(demoIdentities, demo[1])) {
-    res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Disposition': 'attachment; filename="' + demo[1] + '.txt"' })
-      .end('NEOLEND DEMO BO\n' + demo[1] + '\nRETRATO ' + demoPortraits[demo[1]] + '\n');
+  const demo = method === 'GET' && /^\/demo\/([A-Z0-9-]+)\.(txt|pdf|png)$/.exec(path);
+  const file = demo && demoDocument(demo[1], demo[2]);
+  if (file) {
+    res.writeHead(200, { 'Content-Type': documentTypes[demo[2]], 'Content-Disposition': 'attachment; filename="' + demo[1] + '.' + demo[2] + '"' }).end(file);
     return;
   }
   if (!path.startsWith('/api/')) fail(404, 'Ruta no disponible.');
