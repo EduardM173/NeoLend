@@ -671,3 +671,19 @@ progress { width: 100%; accent-color: var(--teal); }
 .password-guide .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .password-match { margin: -8px 0 10px; color: #991b1b; font-size: 13px; }
 .password-match:empty { display: none; }
+
+.login-card .password-input { position: relative; margin-bottom: 16px; }
+.login-card .password-input input { width: 100%; margin-bottom: 0; padding-inline-end: 90px; }
+.login-card .password-visibility {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block: 2px;
+  min-width: 78px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--teal);
+  padding: 0 8px;
+}
+.login-card .password-visibility:hover { text-decoration: underline; }

@@ -82,6 +82,10 @@ function shell(path,content) {
     button.onclick = async () => { try { await api('/logout',{}); user = null; go('/login'); } catch (error) { button.title = error.message; button.setAttribute('aria-label',error.message); } };
   }
 }
+function passwordVisibility(id, label) {
+  return '<button type="button" class="password-visibility" data-password-toggle aria-controls="'+id+
+    '" aria-label="Mostrar '+label+'" data-label="'+label+'">Mostrar</button>';
+}
 function login(register=false) {
   const passwordGuide = register ? '<div class="password-guide" id="password-guide">'+
     '<div class="password-guide-heading"><strong>Requisitos de contraseña</strong><span id="password-count">0 de '+passwordRules.length+'</span></div>'+
@@ -89,8 +93,8 @@ function login(register=false) {
     '<ul>'+passwordRules.map(rule=>'<li><span class="password-check" aria-hidden="true">○</span> '+esc(rule.label)+
       '<span class="sr-only password-rule-status"> · Pendiente</span></li>').join('')+'</ul></div>'+
     '<label for="password-confirmation">Confirmar contraseña</label>'+
-    '<input required id="password-confirmation" name="passwordConfirmation" type="password" autocomplete="new-password" maxlength="'+
-    passwordMaxLength+'" placeholder="Repite tu contraseña" aria-describedby="password-match">'+
+    '<div class="password-input"><input required id="password-confirmation" name="passwordConfirmation" type="password" autocomplete="new-password" maxlength="'+
+    passwordMaxLength+'" placeholder="Repite tu contraseña" aria-describedby="password-match">'+passwordVisibility('password-confirmation','confirmación de contraseña')+'</div>'+
     '<p id="password-match" class="password-match" aria-live="polite"></p>' : '';
   root.innerHTML = '<main class="access"><section class="login-banner">'+brand+
     '<div class="login-story"><p class="login-headline">Crédito que abre<br> oportunidades.</p>'+
@@ -101,13 +105,23 @@ function login(register=false) {
     (register ? 'Crear cuenta' : 'Iniciar sesión')+'</h1><p class="login-intro">'+
     (register ? 'Crea tu cuenta de solicitante.' : 'Ingresa con tu cuenta para continuar.')+'</p><form id="access-form">'+
     '<label for="email">Correo electrónico</label><input required id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="nombre@ejemplo.com">'+
-    '<label for="password">Contraseña</label><input required id="password" name="password" type="password" maxlength="128" placeholder="Introduce tu contraseña" autocomplete="'+
-    (register ? 'new-password" aria-describedby="password-guide' : 'current-password')+'">'+passwordGuide+'<p role="status" class="message"></p><button type="submit">'+
+    '<label for="password">Contraseña</label><div class="password-input"><input required id="password" name="password" type="password" maxlength="128" placeholder="Introduce tu contraseña" autocomplete="'+
+    (register ? 'new-password" aria-describedby="password-guide' : 'current-password')+'">'+passwordVisibility('password','contraseña')+'</div>'+passwordGuide+'<p role="status" class="message"></p><button type="submit">'+
     '<span aria-hidden="true">→</span>'+(register ? 'Crear cuenta' : 'Iniciar sesión')+'</button></form><div class="login-switch">'+
     (register ? '' : '¿No tienes una cuenta? ')+'<button type="button" class="link switch">'+
     (register ? 'Volver a iniciar sesión' : 'Crear cuenta')+'</button></div></div></section></main>';
   document.querySelector('.switch').onclick = () => login(!register);
   const form = document.querySelector('#access-form');
+  for (const toggle of form.querySelectorAll('[data-password-toggle]')) {
+    const input = form.querySelector('#'+toggle.getAttribute('aria-controls'));
+    toggle.addEventListener('click', () => {
+      const show = input.type === 'password';
+      const action = show ? 'Ocultar' : 'Mostrar';
+      input.type = show ? 'text' : 'password';
+      toggle.textContent = action;
+      toggle.setAttribute('aria-label', action+' '+toggle.dataset.label);
+    });
+  }
   if (register) {
     const password = form.elements.password;
     const confirmation = form.elements.passwordConfirmation;
@@ -126,7 +140,8 @@ function login(register=false) {
         item.querySelector('.password-rule-status').textContent = checks[index] ? ' · Cumplido' : ' · Pendiente';
       });
       const same = confirmation.value === password.value;
-      match.textContent = confirmation.value ? (same ? 'Las contraseñas coinciden.' : 'Las contraseñas no coinciden.') : '';
+      const feedback = confirmation.value ? (same ? 'Las contraseñas coinciden.' : 'Las contraseñas no coinciden.') : '';
+      if (match.textContent !== feedback) match.textContent = feedback;
       match.classList.toggle('met', same && !!confirmation.value);
       confirmation.setCustomValidity(confirmation.value && !same ? 'Las contraseñas deben coincidir.' : '');
       password.setCustomValidity(password.value && completed !== checks.length ? 'Completa los requisitos de contraseña.' : '');
